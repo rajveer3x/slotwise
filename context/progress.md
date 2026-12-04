@@ -1,6 +1,6 @@
 # SlotWise progress
 
-Last updated: 2026-11-19
+Last updated: 2026-12-03
 
 ## Verified current state
 
@@ -1023,3 +1023,226 @@ Next step is to demo feature 016 using the README walkthrough. Further optional 
 | `npm run worker:emergency -- --once` | Exited successfully with zero due rounds on the local demo database. The isolated integration and browser cases exercised actual expiry. |
 
 Next step is to run the worker and follow the [README demonstration](../README.md#emergency-cover-demo-017).
+
+## CampusFlow Extension — Phase 1 (Database Schema & Dataset Seeding) — 2026-12-03
+
+**Status:** complete locally for Phase 1. Schema migration, partial unique indexes, and idempotent seeding of all 4,363 students and 1,278 weekly templates are verified against local Docker PostgreSQL (`127.0.0.1:5433`). Application layer remains 100% pure React 19 + Next.js 16 + Prisma 7 + Tailwind 4 (zero third-party state/chart/AI libraries).
+
+### Changed files & artifacts (Phase 1)
+
+- `.gitignore`: added `prisma/data/` so the supplied dataset is never committed.
+- `prisma/data/campus_seed_data.json` (gitignored): source dataset (`9` buildings, `72` distances, `480` rooms, `6` CSE subjects, `8` slots, `100` faculty, `71` sections, `4,363` students, `1,278` weekly timetable entries).
+- `prisma/schema.prisma`: enabled `previewFeatures = ["partialIndexes"]`; extended `Department`, `User`, `Faculty`, `Course`, `Section`, `Room`, and `TimeSlot`; added `Building`, `BuildingDistance`, `Student`, `TimetableTemplate`, `ClassSession` (with partial unique indexes `uq_session_active_room`, `uq_session_active_section`, `uq_session_active_teacher` scoped to `SCHEDULED | IN_PROGRESS | RESCHEDULED`), `ReallocationLog`, `Assessment`, `AssessmentScore`, and `AttendanceRecord`.
+- `prisma/migrations/20261203000000_campusflow_extension/migration.sql`: additive migration applied cleanly to both `slotwise` and `slotwise_auth_test` without touching prior partial indexes or legacy Computing/Design rows.
+- `prisma/campus-seed.ts` & `prisma/seed.ts`: idempotent `seedCampusData` preserving existing Computing/Design accounts and passwords while creating the `cse` department (`Computer Science & Engineering`) and seeding all CampusFlow entities, materialized current + next week `ClassSession`s, 4 assessments per section-course, and 12 historical attendance records per student-course.
+- `.env` (gitignored) & local Docker container `slotwise-db-1` (`postgres:17-alpine` on `127.0.0.1:5433`).
+
+### Architecture boundary & known limits
+
+- **Dual timetable boundary:** Legacy `TimetableEntry` / `ClassOccurrence` tables remain intact for existing leave, cover-request, makeup-poll, and publication workflows. CampusFlow features (Phases 3–5: Room Finder, Zero-Clash Override Engine, Student & Section Analytics) operate on `TimetableTemplate` / `ClassSession`. Zero-clash database indexes on `ClassSession` apply to `ClassSession` rows only, not cross-system against `ClassOccurrence`.
+- **UI & API routes for CampusFlow features** (Quick Demo Switcher, `src/proxy.ts` RBAC, Room Finder `/dashboard/rooms`, Clash Override Engine, Student/Section Analytics) are **not yet implemented** (planned for Phases 2–5).
+
+### Commands and actual results (Phase 1)
+
+| Command | Actual result |
+| --- | --- |
+| `npx prisma validate` & `npx prisma generate` | Passed (`Prisma 7.10.1`). |
+| `npm run db:migrate` | Applied `20261203000000_campusflow_extension` to `slotwise` (`127.0.0.1:5433`). |
+| `npm run db:test:migrate` | Applied all 18 migrations cleanly to `slotwise_auth_test`. |
+| `npm run db:check` | Passed (`PostgreSQL connectivity verified through Prisma (SELECT 1).`). |
+| `npm run db:seed` | Passed: `buildings: 9`, `buildingDistances: 72`, `rooms: 480` (`300` CLASSROOM, `120` COMPUTER_LAB, `60` LECTURE_HALL), `subjects: 6`, `timeSlots: 8`, `faculty: 100`, `sections: 71`, `students: 4363`, `timetableTemplates: 1278`, `classSessions: 2556`, `assessments: 1704`, `assessmentScores: 104712`, `attendanceRecords: 314136`. Preserved `16` existing non-CSE user rows. |
+| `pg_indexes` inspection on `ClassSession` | Verified partial unique indexes `uq_session_active_room`, `uq_session_active_section`, `uq_session_active_teacher` with active-status `WHERE` predicate. |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`). |
+| `npm run build` | Passed (`next build --webpack`, 23 routes compiled). |
+| `npm run check:client-bundle` | Passed (`52` client bundles checked, no Prisma/DB URLs/secrets leaked). |
+| `npm test` | Passed (`12` test files, `61/61` unit tests). |
+
+**Next step:** Start **Phase 2** (Quick Demo Role Switcher on `/login`, Next.js 16 `src/proxy.ts` route-level RBAC, and server-side authorization tests).
+
+## CampusFlow Extension — Phase 2 (Auth Switcher & Next.js 16 Proxy RBAC) — 2026-12-03
+
+**Status:** complete locally for Phase 2. Next.js 16 route-level `src/proxy.ts` enforcement, server-only data ownership helpers, and the Quick Demo Role Switcher on `/login` are implemented and verified.
+
+### Changed & added files (Phase 2)
+
+- `src/features/auth/components/login-form.tsx`: added accessible Quick Demo Role Switcher pill buttons (`Campus Admin`, `CSE Faculty`, `CSE Student`, `Legacy Demo Admin`) that prefill the email field and focus the password input without using `<select>` or embedding `DEMO_SEED_PASSWORD` in client bundles.
+- `src/server/auth/rbac-policy.ts`: pure `evaluateProxyAccess(pathname, actor)` route-level RBAC policy shared by `src/proxy.ts` and Vitest unit tests.
+- `src/proxy.ts`: Next.js 16 Proxy middleware verifying NextAuth JWT identity (`getToken`) + live database active/role check (`getDb().user.findUnique`), enforcing `401` JSON / `/login` redirect for unauthenticated/revoked users and `403` / `/dashboard?denied=...` for unauthorized CampusFlow routes while keeping legacy `/admin` server page `Access denied` behavior compatible with existing Playwright checks.
+- `src/server/auth/campus-scope.ts`: server-only `requireCampusRole`, `assertTeacherSessionOwnership`, and `assertStudentAccess` helpers for Phases 3–5 services and API routes.
+- `tests/unit/rbac-policy.test.ts`, `tests/unit/demo-switcher.test.tsx`, `tests/integration/campus-rbac.test.ts`: unit + PostgreSQL integration tests for route-level and data-level RBAC and demo switcher UI.
+
+### Commands and actual results (Phase 2)
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm run build` | Passed (`next build --webpack`, compiled `ƒ Proxy (Middleware)`). |
+| `npm run check:client-bundle` | Passed (`52` client bundles verified clean). |
+| `npm test` | Passed (`14` test files, `66/66` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/auth.test.ts` | Passed (`8/8` tests on `slotwise_auth_test`). |
+| `node --conditions=react-server --import tsx --test tests/integration/campus-rbac.test.ts` | Passed (`2/2` tests on `slotwise_auth_test`). |
+
+**Next step:** Start **Phase 3** (Live Room Finder & Manual Rescheduling under `/dashboard/rooms`, React Context + URL query sync + 30s polling, intercepting modal detail route, and `POST /api/rooms/allocate`).
+
+## CampusFlow Extension — Phase 3 (Live Room Finder & Manual Class Relocation) — 2026-12-04
+
+**Status:** complete locally for Phase 3. The 4-step Live Room Finder (`/dashboard/rooms`), Next.js App Router Parallel + Intercepting Modal (`@modal/(.)[roomNumber]`) and full detail page (`[roomNumber]`), zero-clash allocation endpoint (`POST /api/rooms/allocate`), and nearest-room conflict ranking are built and verified against PostgreSQL without any third-party state/query packages.
+
+### Changed & added files (Phase 3)
+
+- `src/features/rooms/schema.ts`: shared client/server Zod schemas (`roomAvailabilityQuerySchema`, `roomAllocateSchema`).
+- `src/server/services/rooms.ts`: server-only `findNearestFreeRooms` raw SQL proximity ranking (same floor → same block → closest `BuildingDistance.walkingMinutes` with sufficient capacity & room kind), `getRoomFinderMetadata`, `getRoomAvailabilitySnapshot`, `getRoomDetail`, and `allocateOrRescheduleRoom` running in `Prisma.TransactionIsolationLevel.Serializable` with row locking, teacher session ownership RBAC, capacity guards, `ReallocationLog` audit trail, `Notification` fan-out, and Top-3 nearest free room suggestions on PostgreSQL `P2002` clashes (`409 CLASH_CONFLICT`).
+- `src/app/api/rooms/route.ts` (`GET`) & `src/app/api/rooms/allocate/route.ts` (`POST`): authenticated Node Route Handlers with origin/CSRF protection and `Cache-Control: no-store`.
+- `src/features/rooms/finder-context.tsx`, `room-finder-workspace.tsx`, `room-allocation-form.tsx`, `room-modal-dialog.tsx`: pure React Context + URL query parameter sync + 30s `fetch` polling (`AbortController`), 4-step drill-down UI (`Date & TimeSlot` → `Building X/Y free` → `Floor` → `Room Grid`), accessible modal drawer, and clickable `409` nearest-room alternatives.
+- `src/app/(app)/dashboard/rooms/{layout.tsx,page.tsx,[roomNumber]/page.tsx,@modal/default.tsx,@modal/(.)[roomNumber]/page.tsx}` & `src/components/app-shell.tsx`: nested App Router pages with `AppShell` sidebar entry (`Room finder`) and prefix-aware active state.
+- `tests/unit/rooms-schema.test.ts` & `tests/integration/rooms.test.ts`: unit schema tests plus PostgreSQL integration coverage for building/floor availability, RBAC rejections (`STUDENT`, cross-faculty), capacity checks, `P2002` conflict recovery with Top-3 nearest rooms, and concurrent booking serialization.
+
+### Commands and actual results (Phase 3)
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`). |
+| `npm run build` | Passed (`next build --webpack`, compiled `/dashboard/rooms`, `/dashboard/rooms/(.)[roomNumber]`, `/dashboard/rooms/[roomNumber]`, `/api/rooms`, `/api/rooms/allocate`). |
+| `npm run check:client-bundle` | Passed (`61` client bundles checked clean). |
+| `npm test` | Passed (`15` test files, `68/68` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/campus-rbac.test.ts tests/integration/rooms.test.ts` | Passed (`6/6` PostgreSQL integration tests on `slotwise_auth_test`). |
+
+**Next step:** Start **Phase 4** (Zero-Clash Engine & Exam Override Simulator: `src/lib/scheduler/clashResolver.ts`, `POST /api/scheduler/override-room`, `POST /api/scheduler/resolve-all-clashes`, `/dashboard/admin/overrides`).
+
+## CampusFlow Extension — Phase 4 (Zero-Clash Engine & Exam Override Simulator) — 2026-12-04
+
+**Status:** complete locally for Phase 4. The transactional priority override engine (`EXAM` priority `10` / `EMERGENCY_EVENT` priority `8`), automatic nearest-empty-room lecture displacement, full-day clash/closed-room recovery scanner, and `/dashboard/admin/overrides` Simulator UI are implemented and verified against PostgreSQL.
+
+### Changed & added files (Phase 4)
+
+- `src/features/scheduler/schema.ts`: shared Zod validation schemas (`overrideRoomSchema`, `resolveAllClashesSchema`).
+- `src/lib/scheduler/clashResolver.ts`: server-only `handleSuddenRoomOverride` and `resolveAllClashesForDate` running inside `Prisma.TransactionIsolationLevel.Serializable` with `FOR UPDATE` row locking, `40001` / `TransactionWriteConflict` retry handling, sequential `tx` queries (`@prisma/adapter-pg` safe), priority protection (`409 PRIORITY_CONFLICT`), atomic rollback when an incoming section/invigilator clashes, nearest-empty-room relocation via `findNearestFreeRooms`, `ReallocationLog` (`EXAM_OVERRIDE_AUTO_RELOCATE` / `CLASH_RECOVERY`) + `Notification` persistence, and `revalidateTag("occupancy", "max")`.
+- `src/server/services/rooms.ts`: aligned sequential `tx` queries and `TransactionWriteConflict` / `40001` classification cleanly.
+- `src/app/api/scheduler/override-room/route.ts` & `src/app/api/scheduler/resolve-all-clashes/route.ts`: origin-checked, session/role-enforced (`ADMIN | COORDINATOR | HOD`) `POST` Route Handlers.
+- `src/features/scheduler/override-simulator-workspace.tsx`, `src/app/(app)/dashboard/admin/overrides/page.tsx`, & `src/components/app-shell.tsx`: LPU-themed Exam Override Simulator UI with 1-click **"Simulate End-Moment Exam Override"**, occupied lecture target picker, live auto-relocation banner, full-day clash scanner, `ReallocationLog` audit table, and role-scoped `Exam overrides` sidebar entry.
+- `tests/unit/scheduler-schema.test.ts` & `tests/integration/clash-resolver.test.ts`: unit schema tests plus PostgreSQL integration coverage for `FACULTY`/`STUDENT` `403` blocks, atomic rollback on incoming section clash, Priority-10 `EXAM` auto-relocating regular lecture with zero `P2002` violations, `PRIORITY_CONFLICT` protection, and closed-room recovery.
+
+### Commands and actual results (Phase 4)
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm run build` | Passed (`next build --webpack`, compiled `/dashboard/admin/overrides`, `/api/scheduler/override-room`, `/api/scheduler/resolve-all-clashes`, `ƒ Proxy`). |
+| `npm run check:client-bundle` | Passed (`64` client bundles checked clean). |
+| `npm test` | Passed (`16` test files, `70/70` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/campus-rbac.test.ts tests/integration/rooms.test.ts tests/integration/clash-resolver.test.ts` | Passed (`10/10` PostgreSQL integration tests on `slotwise_auth_test`). |
+
+**Next step:** Start **Phase 5** (Student Profile Lookup `/dashboard/students/[regNo]`, Section Performance Analytics `/dashboard/sections/[sectionCode]`, `DENSE_RANK()` rankings, "Students Lacking Behind" alerts, `useOptimistic` attendance marking, `useRef` CSV marks upload, and pure CSS/SVG analytics charts).
+
+## CampusFlow Extension — Phase 5 (Student Profile Lookup & Section Performance Analytics) — 2026-12-04
+
+**Status:** complete locally for Phase 5. Instant student profile lookup across 4,363 records, 75% attendance calculator, PostgreSQL `DENSE_RANK()` section analytics, "Students Lacking Behind" priority alerts, React 19 `useOptimistic` attendance marking, and `useRef` CSV marks bulk upload are built and verified with zero third-party state/chart libraries.
+
+### Changed & added files (Phase 5)
+
+- `src/domain/analytics/student-metrics.ts`: pure domain helpers (`computeAttendanceRecovery`, `detectLackingSignals`) computing classes needed to hit 75%, safe skips remaining, `<75%` attendance alerts, and `>= 18%` CA-1→CA-2 drops.
+- `src/features/analytics/schema.ts`: shared Zod validation schemas (`studentSearchQuerySchema`, `markAttendanceSchema`, `bulkMarksRowSchema`, `bulkMarksUploadSchema`) plus `parseMarksCsvText`.
+- `src/server/services/analytics.ts`: server-only analytics & transactional mutations (`searchStudents`, `getStudentProfileByRegNo`, `listSectionsForStaff`, `getSectionAnalytics` with PostgreSQL `DENSE_RANK()` window query, `markStudentAttendance`, `uploadBulkAssessmentMarks`), enforcing `STUDENT` self-only isolation and faculty course-section ownership RBAC.
+- `src/server/services/rooms.ts`: added PostgreSQL `40001` (`TransactionWriteConflict` / `P2034`) retry loop inside `allocateOrRescheduleRoom` while preserving immediate `409` recovery on `P2002` clashes.
+- `src/features/analytics/actions.ts`, `src/app/api/students/route.ts`, `src/app/api/students/[regNo]/route.ts`: Server Actions (`markAttendanceAction`, `uploadBulkMarksAction`) and authenticated Route Handlers.
+- `src/features/analytics/{student-lookup-panel.tsx,section-analytics-workspace.tsx}` & `src/app/(app)/dashboard/{students/page.tsx,students/[regNo]/page.tsx,sections/page.tsx,sections/[sectionCode]/page.tsx}` & `src/components/app-shell.tsx`: debounced `250ms` student directory, student detail page with pure CSS comparison bars & 75% recovery calculator, 71-section cohort directory, `DENSE_RANK()` table, `useOptimistic` attendance buttons (`P / A / L / DL`), uncontrolled `useRef` CSV upload, and role-gated sidebar links (`Student lookup` / `My profile`, `Section analytics`).
+- `tests/unit/student-metrics.test.ts` & `tests/integration/analytics.test.ts`: unit math/CSV checks plus PostgreSQL integration coverage for student isolation, `75%` calculator, `DENSE_RANK()`, lacking queue detection, faculty course-section authorization (`403`), and atomic marks validation.
+
+### Commands and actual results (Phase 5)
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm run build` | Passed (`next build --webpack`, compiled `/dashboard/students`, `/dashboard/students/[regNo]`, `/dashboard/sections`, `/dashboard/sections/[sectionCode]`, `/api/students`, `/api/students/[regNo]`, `ƒ Proxy`). |
+| `npm run check:client-bundle` | Passed (`70` client bundles checked clean). |
+| `npm test` | Passed (`17` test files, `73/73` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/auth.test.ts tests/integration/campus-rbac.test.ts tests/integration/rooms.test.ts tests/integration/clash-resolver.test.ts tests/integration/analytics.test.ts` | Passed (`20/20` PostgreSQL integration tests on `slotwise_auth_test`). |
+
+**Next step:** Demo Phases 1–5 live on `http://127.0.0.1:3000` (optional Phase 6 extras—static `/buildings`, ISR `/timetable`, Parallel Dashboard slots, Edge `/api/clock`, deterministic copilot API, English/Hindi `LocaleContext`—only if explicitly requested).
+
+## CampusFlow Extension — Phase 6 (Copilot APIs, Parallel Routes, ISR/SSG, Edge Clock & EN/HI i18n) — 2026-12-04
+
+**Status:** complete locally for Phase 6. All six planned phases of the CampusFlow extension on SlotWise are complete and verified under the strict React 19 + Next.js 16 + Prisma 7 + PostgreSQL stack (zero third-party state/chart/AI dependencies).
+
+### Changed & added files (Phase 6)
+
+- `src/app/api/clock/route.ts`: Edge Runtime (`export const runtime = "edge"`) clock returning `Asia/Kolkata` date, time, active CSE slot (`09:00–17:00`), and UTC timestamp.
+- `src/lib/ai/copilot.ts`, `src/app/api/ai/room-search/route.ts`, & `src/app/api/ai/reallocate/route.ts`: deterministic server-side Copilot (`parseRoomSearchPrompt`, `runCopilotRoomSearch`, `runCopilotReallocateRecommendation` gated to `ADMIN | COORDINATOR | HOD`) interpreting natural-language empty room prompts and recommending proximity-ranked backup rooms.
+- `src/features/rooms/finder-context.tsx` & `src/features/rooms/room-finder-workspace.tsx`: added `"Smart Room Copilot"` search bar wiring `POST /api/ai/room-search` directly into `applyBatchFilters`.
+- `src/app/buildings/page.tsx` & `src/app/campus-timetable/page.tsx`: public ISR/SSG directories (`revalidate = 3600`) for all 9 CSE blocks + nearest walking edges and anonymized CSE weekly subject/slot aggregates (keeping session-gated `/timetable` private).
+- `src/app/(app)/dashboard/{layout.tsx,@liveRooms/{page.tsx,default.tsx},@leaveQueue/{page.tsx,default.tsx}}`: Next.js Parallel Routes streaming live room availability (`X / 480 free`) and pending leave/reallocation signals alongside `/dashboard` while keeping child routes clean via `default.tsx => null`.
+- `src/features/i18n/locale-context.tsx` & `src/components/app-shell.tsx`: React Context EN / हिं dictionary toggle in `AppShell` topbar plus link to `/buildings`.
+- `tests/unit/copilot-and-i18n.test.ts` & `tests/integration/copilot.test.ts`: unit prompt-parser & Edge clock tests plus PostgreSQL integration checks for Copilot room search and RBAC-gated reallocation recommendations.
+
+### Commands and actual results (Phase 6)
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm run build` | Passed (`next build --webpack`, built `/buildings` ISR `1h`, `/campus-timetable` ISR `1h`, `/api/clock`, `/api/ai/room-search`, `/api/ai/reallocate`, `/dashboard` parallel slots, `ƒ Proxy`). |
+| `npm run check:client-bundle` | Passed (`81` client bundles checked clean). |
+| `npm test` | Passed (`18` test files, `75/75` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/auth.test.ts tests/integration/campus-rbac.test.ts tests/integration/rooms.test.ts tests/integration/clash-resolver.test.ts tests/integration/analytics.test.ts tests/integration/copilot.test.ts` | Passed (`22/22` PostgreSQL integration tests on `slotwise_auth_test`). |
+
+**Next step:** Start the local server (`npm run start`) for full end-to-end live demonstration across all 6 phases.
+
+## CampusFlow Extension — `normalized-compact-v3` Timetable & Admin JSON Publisher — 2026-12-04
+
+**Status:** complete locally. Replaced the local CSE timetable dataset with the 1,436-slot `normalized-compact-v3` schedule (Slot 5 `13:00–14:00` universal break with zero classes, 53 Full-Day 9–5 sections + 18 Afternoon 2–5 sections, 120 reserved empty `*05`/`*08` buffer rooms, Lecture/Lab differentiation), and added an Administrator Timetable JSON Uploader / Live Publisher (`/dashboard/admin/timetable-import` + `/api/scheduler/timetable-json`) so admins can validate, export, modify, and re-publish campus schedules for all inside a `Serializable` PostgreSQL transaction.
+
+### Changed & added files
+
+- `prisma/data/campus_seed_data.json` & `prisma/campus-seed.ts`: updated with the v3 dataset (`1,436` weekly classes: `1,170` `LECTURE` + `266` `LAB`, `480` rooms with `120` `*05`/`*08` buffer rooms empty, `0` Slot 5 break classes); updated `seedCampusData` to cleanly deactivate prior templates, sync changed faculty workload, cancel superseded non-override sessions, and materialize `PRACTICE_SESSION` for `LAB` vs `REGULAR_LECTURE` for `LECTURE`.
+- `src/features/scheduler/timetable-upload-schema.ts`: pure Zod schemas (`timetableEntryUploadSchema`, `campusTimetableUploadSchema`) and clash/policy validators (`analyzeTimetableEntries`, `isReservedBufferRoom`, `classifySectionShift`).
+- `src/server/services/timetable-publisher.ts`: server-only `previewCampusTimetableJson`, `publishCampusTimetableJson`, `exportActiveTimetableAsJson`, and `getAdminTimetableConsoleData` enforcing `ADMIN | COORDINATOR` authorization, zero-clash checks, `Serializable` template swap + `ClassSession` materialization (preserving `EXAM`/`EMERGENCY_EVENT` priority `>= 8` overrides), `Faculty.weeklyClassesAssigned` sync, `ReallocationLog` audit entry, broadcast staff notifications, and `revalidateTag("occupancy", "max")`.
+- `src/app/api/scheduler/timetable-json/route.ts`: origin-checked, session/role-enforced `GET` (live JSON export/download) and `POST` (`action: "preview" | "publish"`, up to 10 MB payload).
+- `src/features/scheduler/timetable-publisher-workspace.tsx`, `src/app/(app)/dashboard/admin/timetable-import/page.tsx`, `src/components/app-shell.tsx`, & `src/features/i18n/locale-context.tsx`: file picker (`useRef`), JSON editor, **Load Current Active JSON**, **Download Active JSON**, rollout date/weeks controls, Slot 5 & `*05/*08` buffer policy toggles, **Validate & Preview**, **Publish Timetable for All**, filterable active schedule table, recent publish history, and role-gated `Publish schedule` sidebar link (EN / HI).
+- `src/features/rooms/room-finder-workspace.tsx`: added Slot 5 break label and `Reserved Buffer (*05/*08)` badges on room finder cards.
+- `src/server/services/timetable.ts`, `src/app/(app)/timetable/page.tsx`, & `src/server/services/calendar-feeds.ts`: wired `readTimetable`, `/timetable`, `/dashboard`, and iCal `/api/calendar/[key].ics` to serve live CampusFlow `ClassSession` + `TimetableTemplate` rows when no legacy `ClassOccurrence` rows exist (preserving Computing/Design legacy fixtures intact), scoping `STUDENT` users automatically to their section (`Student.sectionId` / `SectionMembership`) and defaulting `FACULTY` users on `/timetable` to their own teaching schedule (`viewerFacultyId`), so any administrator JSON publish reflects immediately across student, faculty, dashboard, and calendar views.
+- `tests/unit/timetable-upload-schema.test.ts` & `tests/integration/timetable-publisher.test.ts`: unit schema/policy tests plus PostgreSQL integration coverage for `FACULTY`/`STUDENT` `403`, Exam override preservation during publish, Lab `PRACTICE_SESSION` materialization, iterative timetable re-publish updates, Faculty workload sync, Student/Faculty `readTimetable()` live reflection, and JSON round-trip export.
+
+### Commands and actual results
+
+| Command | Actual result |
+| --- | --- |
+| `npm run db:seed` | Passed (`buildings: 9`, `buildingDistances: 72`, `rooms: 480`, `subjects: 6`, `timeSlots: 8`, `faculty: 100`, `sections: 71`, `students: 4363`, active `timetableTemplates: 1436`, active `classSessions: 2872`, existing Computing/Design accounts/passwords preserved). |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm test` | Passed (`19` files, `79/79` unit tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/timetable-publisher.test.ts tests/integration/timetable.test.ts tests/integration/calendar-feeds.test.ts` | Passed (`19/19` PostgreSQL integration tests on `slotwise_auth_test`, post-final edit: verifies `readTimetable()` for students & faculty before and after admin JSON re-publish, legacy timetable suite, and calendar feeds). |
+| `npm run build` | Passed (`next build --webpack`, compiled `/timetable`, `/dashboard`, `/dashboard/admin/timetable-import`, `/api/scheduler/timetable-json`, `ƒ Proxy`, post-final edit). |
+| `npm run check:client-bundle` | Passed (`83` client bundles checked clean: no Prisma, database URLs, or configured secret values found). |
+
+**Next step:** Start the local server (`npm run start`) to demo the new v3 timetable, Admin JSON publisher, and Faculty Makeup Scheduler live.
+
+## CampusFlow Extension — Faculty Missed Class & Future Make-up Scheduler — 2026-12-04
+
+**Status:** complete locally. Faculty members can inspect their past/cancelled classes over the last 21 days, mark a past session as missed, discover mutually free future slots (excluding Slot 5 break) and empty compliant rooms (excluding `*05`/`*08` reserved buffer rooms), and schedule zero-clash future make-up sessions that immediately notify section students and appear across `/timetable`, `/dashboard`, Room Finder, and `.ics` feeds.
+
+### Changed & added files
+
+- `src/features/scheduler/makeup-schema.ts`: pure Zod schemas (`markMissedClassSchema`, `scheduleMakeupSchema`, `makeupActionSchema`) plus Asia/Kolkata date/minute boundary helpers (`isFutureSlotWindow`, `isPastOrMissedSession`).
+- `src/server/auth/rbac-policy.ts` & `src/proxy.ts`: enforced `STAFF_ROLES` (`ADMIN | COORDINATOR | HOD | FACULTY`) on `/api/makeup` and `/dashboard/makeup` while blocking `STUDENT` (`403` JSON / `/dashboard?denied=makeup` redirect).
+- `src/server/services/makeup-scheduler.ts`: server-only `getMakeupWorkspaceData`, `findFreeMakeupOptions` (mutually free section+teacher future slots + nearest non-buffer rooms via `findNearestFreeRooms`), and `executeMakeupAction` (`Serializable` transaction with sequential queries, ownership check via `assertTeacherSessionOwnership`, Slot 5 & `*05/*08` buffer room enforcement, capacity guard, `ReallocationLog` `FACULTY_MISSED_CLASS_MARKED` / `MAKEUP_CLASS_SCHEDULED` entries, duplicate-makeup guard, student `Notification` fanout, `P2002` clash handling, and `revalidateTag("occupancy", "max")`).
+- `src/app/api/makeup/route.ts`: authenticated `GET` (free future slot/room discovery) and origin-checked `POST` (`mark_missed` / `schedule_makeup`).
+- `src/features/scheduler/makeup-workspace.tsx`, `src/app/(app)/dashboard/makeup/page.tsx`, `src/components/app-shell.tsx`, & `src/features/i18n/locale-context.tsx`: added the LPU-styled **Makeup scheduler** workspace (`/dashboard/makeup`) and sidebar link (EN / HI).
+- `src/server/services/timetable.ts`: updated `readTimetable` to tag sessions backed by `MAKEUP_CLASS_SCHEDULED` logs with `" · Make-up"`.
+- `tests/unit/makeup-schema.test.ts` & `tests/integration/makeup-scheduler.test.ts`: unit date-window & proxy RBAC tests plus PostgreSQL integration checks verifying cross-teacher/student `403`, future-only target enforcement, Slot 5 & `*05/*08` buffer protection, student notification & live timetable appearance, and duplicate make-up rejection.
+
+### Commands and actual results
+
+| Command | Actual result |
+| --- | --- |
+| `npm run typecheck` & `npm run lint` | Passed (`eslint . --max-warnings=0`, post-final edit). |
+| `npm test` | Passed (`20` files, `82/82` unit tests including 3 new makeup schema/RBAC tests). |
+| `node --conditions=react-server --import tsx --test tests/integration/makeup-scheduler.test.ts tests/integration/timetable-publisher.test.ts` | Passed (`4/4` PostgreSQL integration tests on `slotwise_auth_test`, post-final code edit). |
+| `npm run build` | Passed (`next build --webpack`, compiled `/dashboard/makeup`, `/api/makeup`, `ƒ Proxy`, post-final edit). |
+| `npm run check:client-bundle` | Passed (`85` client bundles checked clean: no Prisma, database URLs, or configured secret values found). |
+
+**Next step:** Start the local server (`npm run start`) to demo the Faculty Makeup Scheduler (`/dashboard/makeup`), Student/Faculty Live Timetable (`/timetable`), and Admin JSON Publisher (`/dashboard/admin/timetable-import`).
+
+
+
+
+
+
+

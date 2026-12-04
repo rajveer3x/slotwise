@@ -32,7 +32,16 @@ async function allowedScopes(tx: Tx, actor: Awaited<ReturnType<typeof calendarAc
       select: { section: { select: { id: true, code: true, semester: { select: { name: true } } } } },
       orderBy: [{ section: { semester: { startDate: "desc" } } }, { section: { code: "asc" } }, { sectionId: "asc" }],
     });
-    return memberships.map(({ section }) => ({ scope: "SECTION", scopeId: section.id, label: `${section.code} · ${section.semester.name}` }));
+    if (memberships.length > 0) {
+      return memberships.map(({ section }) => ({ scope: "SECTION", scopeId: section.id, label: `${section.code} · ${section.semester.name}` }));
+    }
+    const studentProfile = await tx.student.findFirst({
+      where: { userId, departmentId, section: { archived: false, semester: { archived: false } } },
+      select: { section: { select: { id: true, code: true, semester: { select: { name: true } } } } },
+    });
+    return studentProfile
+      ? [{ scope: "SECTION", scopeId: studentProfile.section.id, label: `${studentProfile.section.code} · ${studentProfile.section.semester.name}` }]
+      : [];
   }
   if (actor.role === "FACULTY" || actor.role === "HOD") {
     const faculty = await tx.faculty.findFirst({ where: { userId, departmentId, archived: false }, select: { id: true } });
@@ -123,7 +132,7 @@ export async function readCalendarFeed(key: string) {
       !(await allowedScopes(tx, subscription.owner)).some(scope => sameScope(scope, subscription))) return null;
 
     const cutoff = new Date(Date.now() - cancellationRetentionMs);
-    return tx.classOccurrence.findMany({
+    const legacyEvents = await tx.classOccurrence.findMany({
       where: {
         departmentId: subscription.departmentId,
         ...(subscription.scope === "FACULTY" ? { facultyId: subscription.scopeId } : { sectionId: subscription.scopeId }),
@@ -141,41 +150,89 @@ export async function readCalendarFeed(key: string) {
       },
       orderBy: [{ startAt: "asc" }, { id: "asc" }],
     });
+
+    const campusEvents = legacyEvents.length === 0
+      ? await tx.classSession.findMany({
+          where: {
+            departmentId: subscription.departmentId,
+            ...(subscription.scope === "FACULTY"
+              ? { activeTeacherId: subscription.scopeId }
+              : { sectionId: subscription.scopeId }),
+            OR: [
+              { status: { in: ["SCHEDULED", "IN_PROGRESS", "RESCHEDULED", "COMPLETED"] } },
+              { status: "CANCELLED", updatedAt: { gte: cutoff } },
+            ],
+          },
+          select: {
+            id: true,
+            date: true,
+            status: true,
+            updatedAt: true,
+            section: { select: { code: true } },
+            room: { select: { code: true, roomNumber: true } },
+            course: { select: { code: true, name: true } },
+            timeSlot: { select: { startMinute: true, endMinute: true } },
+          },
+          orderBy: [{ date: "asc" }, { timeSlot: { startMinute: "asc" } }, { id: "asc" }],
+        })
+      : [];
+
+    return { legacyEvents, campusEvents };
   }, { isolationLevel: "RepeatableRead" });
   if (!events) return null;
 
-  const publishedAt = (event: (typeof events)[number]) =>
-    event.publication?.createdAt ?? event.entry.timetableVersion.publishedAt ?? event.startAt;
-  const assignments = new Map<string, (typeof events)[number]>();
-  for (const event of events) {
-    const current = assignments.get(event.teachingObligationId);
-    // Prefer an assignment still in the feed's scope. A teacher who lost the
-    // assignment gets a tombstone at their old time without seeing the replacement.
-    if (!current || event.schedulingStatus === "ACTIVE" ||
-      (current.cancelledAt && event.cancelledAt &&
-        (event.cancelledAt > current.cancelledAt ||
-          (event.cancelledAt.getTime() === current.cancelledAt.getTime() && publishedAt(event) > publishedAt(current))))) {
-      assignments.set(event.teachingObligationId, event);
-    }
-  }
-
   const calendar = ical({ name: "SlotWise timetable", prodId: { company: "SlotWise", product: "Calendar feeds" } });
-  for (const event of assignments.values()) {
-    const cancelled = event.schedulingStatus === "CANCELLED";
-    const { course } = event.teachingObligation.allocation;
-    const version = event.entry.timetableVersion;
-    calendar.createEvent({
-      id: `${event.teachingObligationId}@slotwise`,
-      start: event.startAt,
-      end: event.endAt,
-      stamp: event.cancelledAt ?? publishedAt(event),
-      sequence: version.semester.scheduleRevision,
-      summary: cancelled ? "Cancelled class" : calendarText(`${course.code} · ${course.name}`),
-      description: cancelled ? undefined : calendarText(`Section ${event.section.code}`),
-      location: cancelled ? undefined : calendarText(event.room?.code ?? "Online"),
-      status: cancelled ? ICalEventStatus.CANCELLED : ICalEventStatus.CONFIRMED,
-      transparency: cancelled ? ICalEventTransparency.TRANSPARENT : ICalEventTransparency.OPAQUE,
-    });
+  if (events.legacyEvents.length > 0) {
+    const publishedAt = (event: (typeof events.legacyEvents)[number]) =>
+      event.publication?.createdAt ?? event.entry.timetableVersion.publishedAt ?? event.startAt;
+    const assignments = new Map<string, (typeof events.legacyEvents)[number]>();
+    for (const event of events.legacyEvents) {
+      const current = assignments.get(event.teachingObligationId);
+      if (!current || event.schedulingStatus === "ACTIVE" ||
+        (current.cancelledAt && event.cancelledAt &&
+          (event.cancelledAt > current.cancelledAt ||
+            (event.cancelledAt.getTime() === current.cancelledAt.getTime() && publishedAt(event) > publishedAt(current))))) {
+        assignments.set(event.teachingObligationId, event);
+      }
+    }
+
+    for (const event of assignments.values()) {
+      const cancelled = event.schedulingStatus === "CANCELLED";
+      const { course } = event.teachingObligation.allocation;
+      const version = event.entry.timetableVersion;
+      calendar.createEvent({
+        id: `${event.teachingObligationId}@slotwise`,
+        start: event.startAt,
+        end: event.endAt,
+        stamp: event.cancelledAt ?? publishedAt(event),
+        sequence: version.semester.scheduleRevision,
+        summary: cancelled ? "Cancelled class" : calendarText(`${course.code} · ${course.name}`),
+        description: cancelled ? undefined : calendarText(`Section ${event.section.code}`),
+        location: cancelled ? undefined : calendarText(event.room?.code ?? "Online"),
+        status: cancelled ? ICalEventStatus.CANCELLED : ICalEventStatus.CONFIRMED,
+        transparency: cancelled ? ICalEventTransparency.TRANSPARENT : ICalEventTransparency.OPAQUE,
+      });
+    }
+  } else {
+    const istDateMinute = (date: Date, minute: number) => {
+      const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+      const mm = String(minute % 60).padStart(2, "0");
+      return new Date(`${date.toISOString().slice(0, 10)}T${hh}:${mm}:00+05:30`);
+    };
+    for (const event of events.campusEvents) {
+      const cancelled = event.status === "CANCELLED";
+      calendar.createEvent({
+        id: `${event.id}@slotwise`,
+        start: istDateMinute(event.date, event.timeSlot.startMinute),
+        end: istDateMinute(event.date, event.timeSlot.endMinute),
+        stamp: event.updatedAt,
+        summary: cancelled ? "Cancelled class" : calendarText(`${event.course.code} · ${event.course.name}`),
+        description: cancelled ? undefined : calendarText(`Section ${event.section.code}`),
+        location: cancelled ? undefined : calendarText(event.room.roomNumber ?? event.room.code),
+        status: cancelled ? ICalEventStatus.CANCELLED : ICalEventStatus.CONFIRMED,
+        transparency: cancelled ? ICalEventTransparency.TRANSPARENT : ICalEventTransparency.OPAQUE,
+      });
+    }
   }
   return `${calendar.toString()}\r\n`;
 }

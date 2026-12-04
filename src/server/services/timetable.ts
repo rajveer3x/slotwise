@@ -15,6 +15,12 @@ function auditEntries(entries: Placement[]) {
     ({ seriesId, allocationId, roomId, weekday, startMinute, endMinute }));
 }
 
+function addDaysUtcStr(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 async function actorFor(tx: Tx, id: string | null, write = false) {
   const actor = id ? await tx.user.findUnique({ where: { id }, select: actorSelect }) : null;
@@ -31,14 +37,193 @@ export async function readTimetable(actorId: string | null, semesterId?: string)
     const semester = semesterId ? semesters.find(s => s.id === semesterId) : semesters[0];
     if (semesterId && !semester) throw new AccessError("FORBIDDEN");
     const memberships = actor.role === "STUDENT" ? await tx.sectionMembership.findMany({ where: { departmentId, userId: actor.id, archived: false, section: { semesterId: semester?.id ?? "" } } }) : [];
-    const occurrences = semester ? await tx.classOccurrence.findMany({ where: { departmentId, entry: { timetableVersion: { semesterId: semester.id } }, ...(actor.role === "STUDENT" ? { sectionId: { in: memberships.map(m => m.sectionId) } } : {}) }, include: { ...occurrenceInclude, faculty: { select: { user: { select: { name: true } } } }, room: { select: { code: true } }, section: { select: { code: true } }, teachingObligation: { include: { allocation: { include: { course: { select: { code: true, name: true } } } } } } }, orderBy: [{ startAt: "asc" }, { id: "asc" }] }) : [];
+    const studentProfile = actor.role === "STUDENT" ? await tx.student.findFirst({ where: { departmentId, userId: actor.id }, select: { sectionId: true } }) : null;
+    const studentSectionIds = [...new Set([...memberships.map(m => m.sectionId), ...(studentProfile ? [studentProfile.sectionId] : [])])];
+    const viewerFaculty = actor.role === "FACULTY" ? await tx.faculty.findFirst({ where: { departmentId, userId: actor.id, archived: false }, select: { id: true } }) : null;
+
+    const legacyOccurrences = semester ? await tx.classOccurrence.findMany({ where: { departmentId, entry: { timetableVersion: { semesterId: semester.id } }, ...(actor.role === "STUDENT" ? { sectionId: { in: studentSectionIds } } : {}) }, include: { ...occurrenceInclude, faculty: { select: { user: { select: { name: true } } } }, room: { select: { code: true } }, section: { select: { code: true } }, teachingObligation: { include: { allocation: { include: { course: { select: { code: true, name: true } } } } } } }, orderBy: [{ startAt: "asc" }, { id: "asc" }] }) : [];
+
+    type MappedOccurrence = {
+      id: string;
+      localDate: string;
+      startMinute: number;
+      endMinute: number;
+      course: string;
+      facultyId: string;
+      faculty: string;
+      sectionId: string;
+      section: string;
+      roomId: string | null;
+      room: string;
+      meetingUrl: string | null;
+      replacesId: string | null;
+      originalDate: string;
+      resolutionTier: number | null;
+      schedulingStatus: string;
+      deliveryStatus: string;
+    };
+
+    let mappedOccurrences: MappedOccurrence[] = legacyOccurrences.map(o => ({
+      id: o.id,
+      localDate: o.localDate,
+      startMinute: asPlacement(o).startMinute,
+      endMinute: asPlacement(o).endMinute,
+      course: `${o.teachingObligation.allocation.course.code} · ${o.teachingObligation.allocation.course.name}`,
+      facultyId: o.facultyId,
+      faculty: o.faculty.user.name,
+      sectionId: o.sectionId,
+      section: o.section.code,
+      roomId: o.roomId,
+      room: o.room?.code ?? "Online",
+      meetingUrl: o.meetingUrl,
+      replacesId: o.replacesId,
+      originalDate: o.teachingObligation.originalDate,
+      resolutionTier: o.resolutionTier,
+      schedulingStatus: o.schedulingStatus,
+      deliveryStatus: o.deliveryStatus,
+    }));
+
+    let isCampusSchedule = false;
+    if (semester && mappedOccurrences.length === 0) {
+      const campusSessions = await tx.classSession.findMany({
+        where: {
+          departmentId,
+          ...(actor.role === "STUDENT" ? { sectionId: { in: studentSectionIds } } : {}),
+        },
+        include: {
+          section: { select: { code: true } },
+          course: { select: { code: true, name: true } },
+          activeTeacher: { select: { user: { select: { name: true } } } },
+          room: { select: { code: true, roomNumber: true } },
+          timeSlot: { select: { startMinute: true, endMinute: true } },
+          reallocations: {
+            where: { action: "MAKEUP_CLASS_SCHEDULED" },
+            take: 1,
+            select: { id: true },
+          },
+        },
+        orderBy: [{ date: "asc" }, { timeSlot: { startMinute: "asc" } }, { id: "asc" }],
+      });
+
+      const activeTemplateCount = campusSessions.length
+        ? 1
+        : await tx.timetableTemplate.count({ where: { departmentId, isActive: true } });
+
+      if (campusSessions.length > 0 || activeTemplateCount > 0) {
+        isCampusSchedule = true;
+        const sessionBySlotKey = new Set<string>();
+        mappedOccurrences = campusSessions.map((s) => {
+          const dStr = s.date.toISOString().slice(0, 10);
+          sessionBySlotKey.add(`${dStr}:${s.sectionId}:${s.timeSlotId}`);
+          const isMakeup = s.reallocations.length > 0;
+          const suffix =
+            (s.sessionType === "PRACTICE_SESSION"
+              ? " (Lab)"
+              : s.sessionType === "EXAM"
+              ? " [EXAM]"
+              : s.sessionType === "EMERGENCY_EVENT"
+              ? " [Event]"
+              : "") + (isMakeup ? " · Make-up" : "");
+          return {
+            id: s.id,
+            localDate: dStr,
+            startMinute: s.timeSlot.startMinute,
+            endMinute: s.timeSlot.endMinute,
+            course: `${s.course.code} · ${s.course.name}${suffix}`,
+            facultyId: s.activeTeacherId,
+            faculty: s.activeTeacher.user.name,
+            sectionId: s.sectionId,
+            section: s.section.code,
+            roomId: s.roomId,
+            room: s.room.roomNumber ?? s.room.code,
+            meetingUrl: null,
+            replacesId: null,
+            originalDate: dStr,
+            resolutionTier: s.status === "RESCHEDULED" ? 3 : null,
+            schedulingStatus: s.status === "CANCELLED" ? "CANCELLED" : "ACTIVE",
+            deliveryStatus: s.status === "COMPLETED" ? "HELD" : "PENDING",
+          };
+        });
+
+        // For students and individual faculty, project active weekly TimetableTemplate entries across next 4 weeks where ClassSession doesn't already exist
+        if (
+          (actor.role === "STUDENT" && studentSectionIds.length > 0) ||
+          (actor.role === "FACULTY" && viewerFaculty)
+        ) {
+          const tplRows = await tx.timetableTemplate.findMany({
+            where: {
+              departmentId,
+              isActive: true,
+              ...(actor.role === "STUDENT"
+                ? { sectionId: { in: studentSectionIds } }
+                : { teacherId: viewerFaculty!.id }),
+            },
+            include: {
+              section: { select: { code: true } },
+              course: { select: { code: true, name: true, defaultRoomKind: true } },
+              teacher: { select: { user: { select: { name: true } } } },
+              room: { select: { code: true, roomNumber: true, roomKind: true } },
+              timeSlot: { select: { startMinute: true, endMinute: true } },
+            },
+            orderBy: [{ day: "asc" }, { timeSlot: { startMinute: "asc" } }],
+          });
+
+          const todayStr = localDate();
+          const currentWeekMon = weekOf(todayStr);
+          for (const offsetDays of [0, 7, 14, 21]) {
+            for (const tpl of tplRows) {
+              const targetDate = addDaysUtcStr(currentWeekMon, offsetDays + (tpl.day - 1));
+              if (targetDate < semester.startDate || targetDate > semester.endDate) continue;
+              const slotKey = `${targetDate}:${tpl.sectionId}:${tpl.timeSlotId}`;
+              if (sessionBySlotKey.has(slotKey)) continue;
+              sessionBySlotKey.add(slotKey);
+              const isLab =
+                tpl.room.roomKind === "COMPUTER_LAB" ||
+                tpl.course.defaultRoomKind === "COMPUTER_LAB";
+              mappedOccurrences.push({
+                id: `tpl-${tpl.id}-${targetDate}`,
+                localDate: targetDate,
+                startMinute: tpl.timeSlot.startMinute,
+                endMinute: tpl.timeSlot.endMinute,
+                course: `${tpl.course.code} · ${tpl.course.name}${isLab ? " (Lab)" : ""}`,
+                facultyId: tpl.teacherId,
+                faculty: tpl.teacher.user.name,
+                sectionId: tpl.sectionId,
+                section: tpl.section.code,
+                roomId: tpl.roomId,
+                room: tpl.room.roomNumber ?? tpl.room.code,
+                meetingUrl: null,
+                replacesId: null,
+                originalDate: targetDate,
+                resolutionTier: null,
+                schedulingStatus: "ACTIVE",
+                deliveryStatus: "PENDING",
+              });
+            }
+          }
+          mappedOccurrences.sort((a, b) =>
+            a.localDate !== b.localDate
+              ? a.localDate.localeCompare(b.localDate)
+              : a.startMinute - b.startMinute
+          );
+        }
+      }
+    }
+
     const drafts = canEdit && semester ? await tx.timetableVersion.findMany({ where: { departmentId, semesterId: semester.id, status: "DRAFT" }, include: { entries: { orderBy: { seriesId: "asc" } } }, orderBy: { id: "asc" } }) : [];
     const data = canEdit ? await schedulingData(tx, departmentId) : null;
     return {
-      canEdit, role: actor.role, timezone: actor.department.timezone, today: localDate(),
-      semesters: semesters.map(s => ({ id: s.id, name: s.name })), semester: semester ? { id: semester.id, name: semester.name, startDate: semester.startDate, endDate: semester.endDate, scheduleRevision: semester.scheduleRevision } : null,
-      data, drafts: drafts.map(d => ({ id: d.id, version: d.version, baseScheduleRevision: d.baseScheduleRevision, effectiveFrom: d.effectiveFrom, entries: d.entries.map(({ seriesId, allocationId, roomId, weekday, startMinute, endMinute }) => ({ seriesId, allocationId, roomId, weekday, startMinute, endMinute })) })),
-      occurrences: occurrences.map(o => ({ id: o.id, localDate: o.localDate, startMinute: asPlacement(o).startMinute, endMinute: asPlacement(o).endMinute, course: `${o.teachingObligation.allocation.course.code} · ${o.teachingObligation.allocation.course.name}`, facultyId: o.facultyId, faculty: o.faculty.user.name, sectionId: o.sectionId, section: o.section.code, roomId: o.roomId, room: o.room?.code ?? "Online", meetingUrl: o.meetingUrl, replacesId: o.replacesId, originalDate: o.teachingObligation.originalDate, resolutionTier: o.resolutionTier, schedulingStatus: o.schedulingStatus, deliveryStatus: o.deliveryStatus })),
+      canEdit,
+      role: actor.role,
+      timezone: actor.department.timezone,
+      today: localDate(),
+      isCampusSchedule,
+      viewerFacultyId: viewerFaculty?.id ?? null,
+      semesters: semesters.map(s => ({ id: s.id, name: s.name })),
+      semester: semester ? { id: semester.id, name: semester.name, startDate: semester.startDate, endDate: semester.endDate, scheduleRevision: semester.scheduleRevision } : null,
+      data,
+      drafts: drafts.map(d => ({ id: d.id, version: d.version, baseScheduleRevision: d.baseScheduleRevision, effectiveFrom: d.effectiveFrom, entries: d.entries.map(({ seriesId, allocationId, roomId, weekday, startMinute, endMinute }) => ({ seriesId, allocationId, roomId, weekday, startMinute, endMinute })) })),
+      occurrences: mappedOccurrences,
     };
   }, { isolationLevel: "RepeatableRead" });
 }

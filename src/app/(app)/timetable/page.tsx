@@ -32,15 +32,31 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const draft = snapshot.drafts.find(d => d.id === param("draft"));
   const student = actor.role === "STUDENT";
   const requestedView = param("view");
-  const view = !student && (requestedView === "faculty" || requestedView === "room") ? requestedView : "section";
+  const requestedResource = param("resource");
+  const facultyDefaultCampusView =
+    snapshot.isCampusSchedule &&
+    actor.role === "FACULTY" &&
+    !requestedView &&
+    requestedResource === undefined &&
+    Boolean(snapshot.viewerFacultyId);
+  const view =
+    !student && (requestedView === "faculty" || requestedView === "room" || facultyDefaultCampusView)
+      ? requestedView === "room"
+        ? "room"
+        : "faculty"
+      : "section";
   const source: [string, string][] = draft && data
     ? view === "room" ? data.rooms.map(r => [r.id, r.code]) : view === "faculty" ? data.faculty.map(f => [f.id, f.name]) : data.sections.map(s => [s.id, s.code])
     : snapshot.occurrences.map(o => resourceFor(o, view));
   const options = [...new Map(source)].sort((a, b) => a[1].localeCompare(b[1], "en", { numeric: true }));
-  const requestedResource = param("resource");
-  const defaultSection = !draft && view === "section" ? options[0]?.[0] ?? "" : "";
+  const defaultResource =
+    facultyDefaultCampusView && snapshot.viewerFacultyId
+      ? snapshot.viewerFacultyId
+      : !draft && view === "section"
+      ? options[0]?.[0] ?? ""
+      : "";
   const selectedResource = options.find(([id]) => id === requestedResource);
-  const resource = student ? "" : requestedResource === "" ? "" : selectedResource?.[0] ?? defaultSection;
+  const resource = student ? "" : requestedResource === "" ? "" : selectedResource?.[0] ?? defaultResource;
   const label = options.find(([id]) => id === resource)?.[1];
   const scope = student ? (options[0] ? `Section ${options[0][1]}` : "Your section")
     : label ? (view === "faculty" || resource === "online" ? label : `${views[view]} ${label}`) : overviewLabels[view];
@@ -65,8 +81,17 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   return <main id="main-content" tabIndex={-1} className="app-content">
     <p className="mb-2 text-sm text-text-secondary">{actor.department.name} · Asia/Kolkata · Synthetic demo</p>
     <h1 className="text-2xl font-semibold md:text-[28px]">Timetable</h1>
-    <p className="mt-3">{semester.name} · {draft ? "Draft — not reserved" : "Published schedule"} · Revision {semester.scheduleRevision}</p>
-    {snapshot.canEdit && <Link className="inline-link mt-4 inline-block" href={`/csv?${new URLSearchParams({ semester: semester.id })}`}>CSV import and export</Link>}
+    <p className="mt-3">{semester.name} · {draft ? "Draft — not reserved" : snapshot.isCampusSchedule ? "Live campus timetable" : "Published schedule"} · Revision {semester.scheduleRevision}</p>
+    {snapshot.canEdit && (
+      <div className="mt-4 flex flex-wrap gap-4">
+        <Link className="inline-link" href={`/csv?${new URLSearchParams({ semester: semester.id })}`}>CSV import and export</Link>
+        {snapshot.isCampusSchedule && (
+          <Link className="inline-link" href="/dashboard/admin/timetable-import">
+            Upload or replace campus timetable JSON
+          </Link>
+        )}
+      </div>
+    )}
 
     {!draft && !student && <nav className="timetable-view-links mt-6" aria-label="Timetable views">
       {Object.entries(views).map(([mode, label]) => <Link key={mode} href={publishedHref(mode, week, mode === view ? resource : undefined)} aria-current={mode === view ? "page" : undefined} className={buttonClassName("secondary")}>{label}</Link>)}

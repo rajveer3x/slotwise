@@ -8,5 +8,6 @@ test-results/
 .env*
 !.env.example
 src/generated/prisma/
+prisma/data/
 .DS_Store
 *.log

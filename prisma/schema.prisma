@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -50,6 +51,14 @@ model Department {
   publications SchedulePublication[]
   makeupPolls MakeupPoll[]
   emergencyRounds EmergencyRound[]
+  buildings Building[]
+  buildingDistances BuildingDistance[]
+  students Student[]
+  timetableTemplates TimetableTemplate[]
+  classSessions ClassSession[]
+  reallocationLogs ReallocationLog[]
+  assessments Assessment[]
+  attendanceRecords AttendanceRecord[]
 
 }
 
@@ -63,6 +72,7 @@ model User {
   departmentId String
   department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   faculty Faculty?
+  student Student?
   memberships SectionMembership[]
   notifications Notification[]
   reviewedLeave LeaveRequest[] @relation("LeaveReviewer")
@@ -152,12 +162,22 @@ model Faculty {
   user User @relation(fields: [userId, departmentId], references: [id, departmentId], onDelete: Restrict)
   @@unique([userId, departmentId])
   designation String
+  employeeCode String? @unique
+  homeBlock String?
+  maxDailyClasses Int @default(5)
+  maxWeeklyClasses Int @default(22)
+  weeklyClassesAssigned Int @default(0)
   targetMinutesPerWeek Int
   maxMinutesPerDay Int
   maxMinutesPerWeek Int
   availability FacultyAvailability[]
   qualifications FacultyQualification[]
   allocations CourseAllocation[]
+  timetableTemplates TimetableTemplate[]
+  scheduledSessions ClassSession[] @relation("ScheduledTeacher")
+  activeSessions ClassSession[] @relation("ActiveTeacher")
+  originalReallocations ReallocationLog[] @relation("OriginalTeacher")
+  newReallocations ReallocationLog[] @relation("NewTeacher")
   @@unique([id, departmentId])
   @@index([departmentId, archived])
 }
@@ -187,9 +207,15 @@ model Course {
   code String
   name String
   type TeachingType
+  credits Int?
+  defaultRoomKind RoomKind?
   requiredContactMinutes Int
   qualifications FacultyQualification[]
   allocations CourseAllocation[]
+  timetableTemplates TimetableTemplate[]
+  classSessions ClassSession[]
+  assessments Assessment[]
+  attendanceRecords AttendanceRecord[]
   @@unique([departmentId, code])
   @@unique([id, departmentId])
   @@index([departmentId, archived])
@@ -223,8 +249,16 @@ model Section {
   name String
   strength Int
   preferredPeriodsPerDay Int
+  semesterNumber Int?
+  studentCount Int?
+  homeBuildingCode String?
+  avgCgpa Decimal? @db.Decimal(4, 2)
   memberships SectionMembership[]
   allocations CourseAllocation[]
+  students Student[]
+  timetableTemplates TimetableTemplate[]
+  classSessions ClassSession[]
+  assessments Assessment[]
   @@unique([departmentId, semesterId, code])
   @@unique([id, departmentId])
   @@index([departmentId, archived])
@@ -258,9 +292,24 @@ model Room {
   name String
   type TeachingType
   capacity Int
+  roomNumber String? @unique
+  buildingId String?
+  building Building? @relation(fields: [buildingId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  floor Int?
+  roomKind RoomKind?
+  hasProjector Boolean @default(true)
+  hasSmartBoard Boolean @default(false)
+  hasAC Boolean @default(true)
+  isAccessible Boolean @default(false)
+  isActive Boolean @default(true)
+  timetableTemplates TimetableTemplate[]
+  classSessions ClassSession[]
+  originalReallocations ReallocationLog[] @relation("OriginalRoom")
+  newReallocations ReallocationLog[] @relation("NewRoom")
   @@unique([departmentId, code])
   @@unique([id, departmentId])
   @@index([departmentId, archived])
+  @@index([buildingId, floor, isActive])
 }
 
 model TimeSlot {
@@ -273,7 +322,11 @@ model TimeSlot {
   weekday Int
   startMinute Int
   endMinute Int
+  slotNumber Int?
+  timetableTemplates TimetableTemplate[]
+  classSessions ClassSession[]
   @@unique([departmentId, weekday, startMinute, endMinute])
+  @@unique([departmentId, slotNumber])
   @@unique([id, departmentId])
   @@index([departmentId, archived])
 }
@@ -758,4 +811,252 @@ model EmergencyOffer {
   winningRounds EmergencyRound[] @relation("EmergencyWinner")
   @@id([roundId, invitedUserId])
   @@index([departmentId, invitedUserId])
+}
+
+// ============================================================================
+// CampusFlow extensions (zero-clash ClassSession, Buildings, Students, Analytics)
+// Note: TimetableEntry / ClassOccurrence remain intact for the existing leave/cover
+// workflows. The new Room Finder, Clash Engine, and Analytics run on
+// TimetableTemplate / ClassSession below.
+// ============================================================================
+
+enum RoomKind {
+  CLASSROOM
+  LECTURE_HALL
+  COMPUTER_LAB
+  SEMINAR_ROOM
+}
+
+enum AcademicStatus {
+  HONORS
+  GOOD_STANDING
+  NEEDS_SUPPORT
+  AT_RISK
+}
+
+enum SessionType {
+  REGULAR_LECTURE
+  PRACTICE_SESSION
+  EXAM
+  EMERGENCY_EVENT
+}
+
+enum SessionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ReallocationTrigger {
+  MANUAL_RESCHEDULE
+  DAY_BEFORE_LEAVE
+  EXAM_OVERRIDE_AUTO_RELOCATE
+  CLASH_RECOVERY
+}
+
+enum AssessmentType {
+  CA
+  MID_TERM
+  END_TERM
+  PRACTICE_SESSION
+  QUIZ
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  DUTY_LEAVE
+}
+
+model Building {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  code String
+  name String
+  campusZone String
+  floors Int
+  roomsPerFloor Int
+  totalRooms Int
+  totalCapacity Int
+  roomRange String
+  latitude Float
+  longitude Float
+  rooms Room[]
+  distancesFrom BuildingDistance[] @relation("FromBuilding")
+  distancesTo BuildingDistance[] @relation("ToBuilding")
+  @@unique([departmentId, code])
+  @@unique([id, departmentId])
+  @@index([departmentId])
+}
+
+model BuildingDistance {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  fromBuildingId String
+  fromBuilding Building @relation("FromBuilding", fields: [fromBuildingId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  toBuildingId String
+  toBuilding Building @relation("ToBuilding", fields: [toBuildingId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  distanceMeters Int
+  walkingMinutes Int
+  @@unique([departmentId, fromBuildingId, toBuildingId])
+  @@unique([id, departmentId])
+  @@index([fromBuildingId, walkingMinutes])
+}
+
+model Student {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  userId String? @unique
+  user User? @relation(fields: [userId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  regNo String @unique
+  name String
+  email String @unique
+  branch String @default("B.Tech CSE")
+  rawSection String?
+  sectionId String
+  section Section @relation(fields: [sectionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  cgpa Decimal @db.Decimal(4, 2)
+  overallRank Int
+  sectionRank Int
+  academicStatus AcademicStatus
+  scores AssessmentScore[]
+  attendance AttendanceRecord[]
+  @@unique([id, departmentId])
+  @@unique([userId, departmentId])
+  @@index([departmentId, sectionId, overallRank])
+  @@index([departmentId, academicStatus])
+}
+
+model TimetableTemplate {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  day Int
+  slotNumber Int
+  timeSlotId String
+  timeSlot TimeSlot @relation(fields: [timeSlotId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  sectionId String
+  section Section @relation(fields: [sectionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  courseId String
+  course Course @relation(fields: [courseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  teacherId String
+  teacher Faculty @relation(fields: [teacherId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  roomId String
+  room Room @relation(fields: [roomId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  isActive Boolean @default(true)
+  sessions ClassSession[]
+  @@unique([departmentId, day, slotNumber, sectionId, courseId])
+  @@unique([id, departmentId])
+  @@index([departmentId, isActive, day, slotNumber])
+}
+
+model ClassSession {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  templateId String?
+  template TimetableTemplate? @relation(fields: [templateId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  date DateTime @db.Date
+  timeSlotId String
+  timeSlot TimeSlot @relation(fields: [timeSlotId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  sectionId String
+  section Section @relation(fields: [sectionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  courseId String
+  course Course @relation(fields: [courseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  scheduledTeacherId String
+  scheduledTeacher Faculty @relation("ScheduledTeacher", fields: [scheduledTeacherId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  activeTeacherId String
+  activeTeacher Faculty @relation("ActiveTeacher", fields: [activeTeacherId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  roomId String
+  room Room @relation(fields: [roomId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  sessionType SessionType @default(REGULAR_LECTURE)
+  priority Int @default(1)
+  status SessionStatus @default(SCHEDULED)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  reallocations ReallocationLog[]
+  attendance AttendanceRecord[]
+
+  // Database-enforced zero-clash partial unique indexes
+  @@unique([roomId, date, timeSlotId], map: "uq_session_active_room", where: raw("\"status\" IN ('SCHEDULED', 'IN_PROGRESS', 'RESCHEDULED')"))
+  @@unique([sectionId, date, timeSlotId], map: "uq_session_active_section", where: raw("\"status\" IN ('SCHEDULED', 'IN_PROGRESS', 'RESCHEDULED')"))
+  @@unique([activeTeacherId, date, timeSlotId], map: "uq_session_active_teacher", where: raw("\"status\" IN ('SCHEDULED', 'IN_PROGRESS', 'RESCHEDULED')"))
+  @@unique([id, departmentId])
+  @@index([departmentId, date, timeSlotId, status])
+}
+
+model ReallocationLog {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  classSessionId String?
+  classSession ClassSession? @relation(fields: [classSessionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  action String
+  triggerSource ReallocationTrigger
+  originalRoomId String?
+  originalRoom Room? @relation("OriginalRoom", fields: [originalRoomId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  newRoomId String?
+  newRoom Room? @relation("NewRoom", fields: [newRoomId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  originalTeacherId String?
+  originalTeacher Faculty? @relation("OriginalTeacher", fields: [originalTeacherId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  newTeacherId String?
+  newTeacher Faculty? @relation("NewTeacher", fields: [newTeacherId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  walkingMinutes Int?
+  aiReasoning String?
+  isApproved Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([departmentId, createdAt])
+}
+
+model Assessment {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  sectionId String
+  section Section @relation(fields: [sectionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  courseId String
+  course Course @relation(fields: [courseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  title String
+  type AssessmentType
+  syllabusUnit String
+  maxMarks Float
+  weightage Float
+  conductedDate DateTime @db.Date
+  scores AssessmentScore[]
+  @@unique([departmentId, sectionId, courseId, title])
+  @@unique([id, departmentId])
+  @@index([departmentId, sectionId, courseId])
+}
+
+model AssessmentScore {
+  id String @id @default(cuid())
+  departmentId String
+  assessmentId String
+  assessment Assessment @relation(fields: [assessmentId, departmentId], references: [id, departmentId], onDelete: Cascade, onUpdate: NoAction)
+  studentId String
+  student Student @relation(fields: [studentId, departmentId], references: [id, departmentId], onDelete: Cascade, onUpdate: NoAction)
+  marksObtained Float
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
+}
+
+model AttendanceRecord {
+  id String @id @default(cuid())
+  departmentId String
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  classSessionId String?
+  classSession ClassSession? @relation(fields: [classSessionId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  studentId String
+  student Student @relation(fields: [studentId, departmentId], references: [id, departmentId], onDelete: Cascade, onUpdate: NoAction)
+  courseId String
+  course Course @relation(fields: [courseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: NoAction)
+  date DateTime @db.Date
+  status AttendanceStatus
+  @@unique([studentId, courseId, date])
+  @@index([departmentId, studentId, courseId])
 }
