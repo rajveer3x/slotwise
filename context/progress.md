@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-09
 
+## Expanded fictional Computing timetable — 2026-12-09
+
+- Added [the presentation dataset](../prisma/demo-presentation.js) and integrated it with [scenario preparation](../prisma/demo-scenario.js). Computing now has six sections, 216 student memberships, 14 faculty, 10 courses, and nine rooms. Identities, course offerings, capacities, and availability patterns are project-authored synthetic fixtures.
+- The expanded timetable starts after the original rehearsal week and any protected future recovery. It reuses the normal generator, draft import, publication validation, and PostgreSQL reservations. Published 385 dated classes for the expansion, with 80 lectures and labs across five days in the week of 14 December 2026. The original 11 December CS101 occurrence kept its ID, room R1, and pending delivery state.
+- Applied and verified the data in the local presentation database. A disposable baseline upgrade and a live rerun kept a single expanded publication and stable fixture counts. Chrome verified all 80 cards, the nine-room view with both reserved and free rooms, an added S3 student's scoped timetable, the original CS101 leave preview, and the ended class available for a make-up. Unit tests passed 60/60. Lint, production build, and the 51-bundle check passed.
+- Updated [setup](../README.md) and [the presentation guide](../PRESENTATION_GUIDE.md). Next step: open the expanded week in All sections for the introduction, then return to the prepared CS101 case for the role-by-role demonstration.
+
 ## Visible timetable editing and make-up classes — 2026-12-09
 
 - Put **Edit timetable**, **Generate timetable**, and **Schedule changes** above the published timetable. Coordinators and administrators can create or reopen a weekly draft from the editor panel. Drag, the keyboard Move class form, clash feedback, preview, and publication use the existing timetable service. HoD and faculty see which roles can edit.

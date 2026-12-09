@@ -6,6 +6,7 @@ import { getDatabaseUrl } from "../src/server/env.js";
 import { changeLeave, readLeaveImpact } from "../src/server/services/leave.js";
 import { changeTimetable } from "../src/server/services/timetable.js";
 import { importGeneration, runGeneration } from "../src/server/services/timetable-generation.js";
+import { preparePresentationTimetable } from "./demo-presentation.js";
 const departmentId = "demo-computing";
 const semesterId = `${departmentId}-2026-autumn`;
 // Keep the same receipt IDs across runs so an interrupted setup can resume.
@@ -199,6 +200,13 @@ async function seedScenario() {
     console.log("Reused the existing published timetable.");
   }
   await seedEndedClass(semester, faculty.id, coordinator.id);
+  const presentationWeek = await preparePresentationTimetable(db, {
+    departmentId,
+    semester,
+    coordinator,
+    today,
+  });
+  console.log(`Expanded week (all sections): /timetable?week=${presentationWeek}&view=section&resource=`);
   const existingLeaveId = await receiptId(leaveRequestId, faculty.userId, "leaveId");
   if (existingLeaveId) {
     const leave = await db.leaveRequest.findFirstOrThrow({

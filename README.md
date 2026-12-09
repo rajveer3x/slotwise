@@ -23,11 +23,13 @@ npm run dev
 
 Open the local origin configured in `NEXTAUTH_URL`, which defaults to [127.0.0.1:3000](http://127.0.0.1:3000). If you change the app port in `.env`, pass the same port to Next.js, for example `npm run dev -- --port 3001`.
 
-The `--prepare` command prints the date to use for the live leave submission, publishes a starting timetable, and provides a separate ended class for delivery confirmation. Running the scenario without `--prepare` also submits the demonstration leave request. Repeated seed runs preserve existing accounts, timetable changes, and leave decisions. Use a fresh demo database for an independent rehearsal.
+The `--prepare` command prints the date to use for the live leave submission, publishes a starting timetable, and provides a separate ended class for delivery confirmation. It also prints a link to the expanded Computing timetable. Use that link to show all six sections and switch to the original CS101 date for the leave workflow. Running the scenario without `--prepare` also submits the demonstration leave request. Repeated seed runs preserve existing accounts, timetable changes, and leave decisions. Use a fresh demo database for an independent rehearsal.
 
 The login screen offers synthetic account presets. Sign in with `DEMO_SEED_PASSWORD`. Verify the substitute's email from the candidate's displayed name and the [demo account reference](PRESENTATION_GUIDE.md#demo-accounts).
 
 ## What to show
+
+The expanded fictional Computing dataset includes six teaching sections, 216 student memberships, 14 faculty, 10 courses, and nine rooms, including three labs. The expansion uses the normal generator and publication checks and preserves the original rehearsal week. The seed keeps existing account passwords and can be rerun.
 
 - Coordinator or admin opens **Timetable → Edit timetable** to create or resume a weekly draft, drag classes or use the Move class form, and publish dated classes. **Generate timetable** starts a proposal.
 - Staff and students browse scoped timetables. **Schedule changes** opens the inbox, and Room Finder uses the same published PostgreSQL reservations.

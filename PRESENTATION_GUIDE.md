@@ -56,7 +56,7 @@ Next.js renders the initial view. React controls interaction and feedback. The d
 | [src/domain](src/domain) | Pure timetable interval rules, recovery ranking, and ledger math. |
 | [src/server](src/server) | Server-only session, authorization, database connection, and service functions. |
 | [prisma/schema.prisma](prisma/schema.prisma) and [prisma/migrations](prisma/migrations) | Relationships, indexes, foreign keys, and SQL constraints. |
-| [prisma/demo-fixtures.js](prisma/demo-fixtures.js) and [prisma/demo-scenario.js](prisma/demo-scenario.js) | Synthetic baseline data, future leave example, and an ended class for delivery. |
+| [prisma/demo-fixtures.js](prisma/demo-fixtures.js), [prisma/demo-presentation.js](prisma/demo-presentation.js), and [prisma/demo-scenario.js](prisma/demo-scenario.js) | Synthetic baseline data, expanded timetable, future leave example, and an ended class for delivery. |
 | [tests](tests) | Unit, PostgreSQL integration, and production-build browser checks. |
 
 Draw these relationships on the board:
@@ -76,6 +76,8 @@ A weekly entry is the recurring instruction. A dated occurrence is one schedulin
 
 Start with the [README setup](README.md#start-a-local-demo). Run `npm run db:seed:scenario -- --prepare` and note the printed leave date, course, section, and time. The prepared scenario on 9 December printed **11 December 2026, CS101, S1, 10:00–11:00, R1** and created a separate ended 60-minute CS101 class. The rehearsal’s top-ranked recipient was **Demo faculty5**. Confirm the board’s displayed recipient if you change the timetable or prepare a new database.
 
+For the opening view, use the seed command's **Expanded week (all sections)** link. The current demo shows **80 lectures and labs across all six sections** in the week of **14 December 2026**, with **216 student memberships, 14 faculty, 10 courses, and nine rooms** in Computing. Show All sections briefly, switch to one section, then open Room Finder on the same week to show actual reservations. Switch back to the printed **11 December CS101** date for the existing leave and cover rehearsal.
+
 Open separate browser profiles or Playwright-style contexts for coordinator, requesting faculty, HoD, invited substitute, and student. Use the password from the local `DEMO_SEED_PASSWORD` setting. Keep the terminal with the prepared date available. Hide local environment values while sharing the screen.
 
 ### Demo accounts
@@ -89,6 +91,7 @@ Open separate browser profiles or Playwright-style contexts for coordinator, req
 | Rehearsed substitute | `faculty5@demo-computing.slotwise.test` |
 | Additional faculty | `faculty2@demo-computing.slotwise.test` through `faculty6@demo-computing.slotwise.test`, using the exact invitee shown on the board |
 | Section S1 student | `student@demo.slotwise.test` |
+| Additional Section S3 student | `s3-01@demo-computing.slotwise.test` · use for the expanded-week section scope demo |
 
 ### Live run order
 
