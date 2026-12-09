@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-09
 
+## Final classroom readiness check — 2026-12-09
+
+- Rebuilt the presentation branch in an isolated checkout on Node 24.22.3. Production build, lint, 51 client bundle checks, 60 unit tests, 131 real PostgreSQL integration tests, and all 100 Chrome tests passed.
+- Rehearsed the expanded timetable and Room Finder, then the complete five-role CS101 flow on disposable seeded data. Faculty 5 accepted cover, the coordinator published, the student saw and acknowledged the new assignment, and the separate ended class earned 60 minutes.
+- Reproduced the exact Friday CS101 to Thursday CS103 drag in a separate local clone. Chrome showed both S1 and R1 conflicts, accepted a suggested repair, and opened publication preview. Documented the exact move in the guide.
+- Verified the running presentation database still has the original future CS101 in R1 and the separate ended class ready for confirmation or make-up. The walkthrough uses three 6-minute-40-second blocks. Next step: have all three speakers rehearse the handoffs once in separate signed-in browser profiles.
+
 ## Expanded fictional Computing timetable — 2026-12-09
 
 - Added [the presentation dataset](../prisma/demo-presentation.js) and integrated it with [scenario preparation](../prisma/demo-scenario.js). Computing now has six sections, 216 student memberships, 14 faculty, 10 courses, and nine rooms. Identities, course offerings, capacities, and availability patterns are project-authored synthetic fixtures.
