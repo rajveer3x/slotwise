@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-09
 
+## Make-up polls and personal calendar feeds — 2026-12-09
+
+- Restored the two features in JavaScript and connected them to the presentation branch's single published timetable. [Make-up polls](../src/app/(app)/makeup-polls/page.jsx) accepts a section representative's preference for two or three weekday options. Managers can close the poll and recheck the chosen option on the originating [missed class](../src/app/(app)/makeup/page.jsx) or [leave recovery](../src/app/(app)/resolutions/page.jsx) board before saving and publishing a draft.
+- [Calendar feeds](../src/app/(app)/calendar-feeds/page.jsx) issues a revocable private URL for a student's section or a faculty member's teaching assignments. The [dynamic handler](../src/app/api/calendar/[key]/route.js) serves published iCalendar events and retained cancellations. The existing migrations supply the tables and cancellation tracking. The browser rehearsal checked the local feed with an iCalendar parser. Remote client subscription and refresh remain unverified.
+- Added focused PostgreSQL and Chrome coverage for both features. Extended the [missed-class browser test](../tests/e2e/delivery.spec.js) to compare the reported class's published replacement with the representative's chosen time and room. Rehearsed both features with the seeded S1 account on a disposable copy. The replacement appeared on the student timetable and the calendar returned 72 events before revocation. The original demo records remain available.
+- Passed lint, Prisma validation, the production build, the 54-client-bundle check, 60 unit tests, 139 PostgreSQL integration tests, and 104 Chrome tests. [The presentation guide](../PRESENTATION_GUIDE.md#optional-demos-after-the-main-walkthrough) includes the click paths, code examples, and viva questions. For the next rehearsal, choose either Held confirmation or the make-up poll for the prepared ended class.
+
 ## Final classroom readiness check — 2026-12-09
 
 - Rebuilt the presentation branch in an isolated checkout on Node 24.22.3. Production build, lint, 51 client bundle checks, 60 unit tests, 131 real PostgreSQL integration tests, and all 100 Chrome tests passed.

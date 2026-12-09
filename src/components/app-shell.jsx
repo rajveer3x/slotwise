@@ -12,6 +12,7 @@ import {
   CalendarDays,
   CalendarOff,
   CalendarPlus,
+  CalendarSync,
   ChevronRight,
   DoorOpen,
   GraduationCap,
@@ -22,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   Timer,
+  Vote,
   Waypoints,
 } from "lucide-react";
 export function AppShell({ name, role, department, children }) {
@@ -34,6 +36,12 @@ export function AppShell({ name, role, department, children }) {
     { href: "/timetable", label: "Timetable", icon: CalendarDays },
     { href: "/dashboard/rooms", label: "Room Finder", icon: DoorOpen },
     { href: "/notifications", label: "Notifications", icon: Bell },
+    ...(["STUDENT", "FACULTY", "HOD"].includes(role)
+      ? [{ href: "/calendar-feeds", label: "Calendar feeds", icon: CalendarSync }]
+      : []),
+    ...(["STUDENT", "ADMIN", "COORDINATOR"].includes(role)
+      ? [{ href: "/makeup-polls", label: "Make-up polls", icon: Vote }]
+      : []),
     ...(role !== "STUDENT"
       ? [
           { href: "/leave", label: "Leave & impact", icon: CalendarOff },

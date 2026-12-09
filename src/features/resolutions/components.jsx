@@ -5,9 +5,10 @@ import { Button } from "#slotwise/components/ui/button.jsx";
 import { clockTime } from "#slotwise/domain/scheduling/timetable.js";
 import { rejectionLabels, tierNames } from "#slotwise/domain/resolution/engine.js";
 import { RequestSelectedConsent, statusLabel } from "#slotwise/features/covers/components.jsx";
+import { OpenPollForm } from "#slotwise/features/makeup-polls/components.jsx";
 import { PublicationReview } from "#slotwise/features/publications/components.jsx";
 import { resolutionAction } from "./actions.js";
-export function ResolutionWorkspaceView({ workspace: w, missedOnly = false }) {
+export function ResolutionWorkspaceView({ workspace: w, missedOnly = false, polls, pollId }) {
   return (
     <>
       {!missedOnly && (
@@ -55,7 +56,14 @@ export function ResolutionWorkspaceView({ workspace: w, missedOnly = false }) {
           <p>There are no missed classes waiting for a make-up.</p>
         )}
       </nav>
-      {w.board && w.leaveId && <ResolutionBoard key={w.leaveId} initial={w.board} leaveId={w.leaveId} />}
+      {w.board && w.leaveId && (
+        <ResolutionBoard
+          key={`${w.leaveId}/${pollId ?? ""}`}
+          initial={w.board}
+          leaveId={w.leaveId}
+          polls={polls}
+        />
+      )}
     </>
   );
 }
@@ -74,10 +82,11 @@ function AssignmentView({ a, board }) {
     </span>
   );
 }
-function ResolutionBoard({ initial, leaveId }) {
+function ResolutionBoard({ initial, leaveId, polls }) {
+  const preference = polls?.preference;
   const [board, setBoard] = useState(initial),
     [decisions, setDecisions] = useState(initial.decisions);
-  const [active, setActive] = useState(initial.items[0]?.original.occurrenceId),
+  const [active, setActive] = useState(preference?.occurrenceId ?? initial.items[0]?.original.occurrenceId),
     [feedback, setFeedback] = useState();
   const [needsCompute, setNeedsCompute] = useState(false),
     [pending, startTransition] = useTransition();
@@ -150,6 +159,20 @@ function ResolutionBoard({ initial, leaveId }) {
     requestId.current = null;
     run("compute", next);
   }
+  const preferredItem = board.items.find((i) => i.original.occurrenceId === preference?.occurrenceId);
+  const pollChoicesUnsaved = JSON.stringify(decisions) !== JSON.stringify(initial.decisions);
+  function checkPreferredOption() {
+    const next = {
+      ...decisions,
+      selected: { ...decisions.selected, [preference.occurrenceId]: preference.candidateId },
+    };
+    setActive(preference.occurrenceId);
+    setDecisions(next);
+    setNeedsCompute(true);
+    requestId.current = null;
+    run("compute", next);
+  }
+
   const selectedCount = board.items.filter((i) => i.selected).length;
   return (
     <section aria-labelledby="board-heading" aria-busy={pending}>
@@ -197,6 +220,33 @@ function ResolutionBoard({ initial, leaveId }) {
       )}
       {needsCompute && (
         <p className="mb-4 text-warning">Choices changed. Recompute to validate this batch before saving.</p>
+      )}
+      {preference && (
+        <section className="schedule-panel mb-4 grid gap-3" aria-label="Advisory poll result">
+          <h3 className="font-semibold">Advisory poll result</h3>
+          {!preference.candidateId ? (
+            <p>No closed poll preference to carry into the draft.</p>
+          ) : !preferredItem ? (
+            <p className="text-warning">This class is no longer waiting for recovery.</p>
+          ) : (
+            <>
+              {preferredItem.selectionError &&
+              decisions.selected[preference.occurrenceId] === preference.candidateId ? (
+                <p className="text-warning">
+                  The preferred option is no longer available in this batch. Recompute and choose a current
+                  option before publishing.
+                </p>
+              ) : (
+                <p>Check the representative’s preference against current resources before saving a draft.</p>
+              )}
+              <div>
+                <Button variant="secondary" disabled={pending} onClick={checkPreferredOption}>
+                  Check preferred option
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
       )}
       {!board.items.length ? (
         <p className="schedule-panel">
@@ -302,6 +352,14 @@ function ResolutionBoard({ initial, leaveId }) {
                   />
                 ))}
               </div>
+              <OpenPollForm
+                key={item.original.occurrenceId}
+                item={item}
+                board={board}
+                sourceId={leaveId}
+                latestPollId={polls?.latest[item.original.obligationId] ?? null}
+                disabled={pending || needsCompute || stale || pollChoicesUnsaved || !!item.selectionError}
+              />
               {!!board.history.filter((h) => h.occurrenceId === item.original.occurrenceId).length && (
                 <details className="mt-4">
                   <summary className="cursor-pointer py-3">Response and exception history</summary>

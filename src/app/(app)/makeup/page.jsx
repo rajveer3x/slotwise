@@ -5,6 +5,7 @@ import { ResolutionWorkspaceView } from "#slotwise/features/resolutions/componen
 import { requirePageSession } from "#slotwise/server/auth/page-session.js";
 import { AccessError } from "#slotwise/server/auth/session.js";
 import { readDeliveryWorkspace } from "#slotwise/server/services/delivery.js";
+import { readRecoveryPolls } from "#slotwise/server/services/makeup-polls.js";
 import { readResolutionWorkspace } from "#slotwise/server/services/resolutions.js";
 
 export default async function MakeupPage({ searchParams }) {
@@ -13,11 +14,13 @@ export default async function MakeupPage({ searchParams }) {
   const canSchedule = ["ADMIN", "COORDINATOR"].includes(actor.role);
   const classId = typeof query.class === "string" ? query.class : undefined;
   const semester = typeof query.semester === "string" ? query.semester : undefined;
-  let workspace;
+  const pollId = typeof query.poll === "string" ? query.poll : undefined;
+  let workspace, polls;
 
   try {
     if (canSchedule) {
       workspace = await readResolutionWorkspace(actor.id, classId, { missedOnly: true });
+      polls = await readRecoveryPolls(actor.id, workspace, pollId);
     } else if (["FACULTY", "HOD"].includes(actor.role) && !classId) {
       const delivery = await readDeliveryWorkspace(actor.id, semester);
       workspace = {
@@ -53,7 +56,7 @@ export default async function MakeupPage({ searchParams }) {
           <Link className={`${buttonClassName("secondary")} mt-4`} href="/resolutions">
             Recover classes affected by approved leave
           </Link>
-          <ResolutionWorkspaceView workspace={workspace} missedOnly />
+          <ResolutionWorkspaceView workspace={workspace} missedOnly polls={polls} pollId={pollId} />
         </>
       ) : (
         <>

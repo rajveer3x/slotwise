@@ -37,7 +37,7 @@ The standout features are explainable recommendations, conflict repair suggestio
 
 ## Stretch and exclusions
 
-The presentation branch keeps timetable proposal generation and CSV import/export as coordinator tools. Room Finder is read-only and uses the same PostgreSQL reservations as the timetable. CampusFlow analytics and scheduling, voting, external calendar feeds, simulation, and the emergency worker are historical features on the original branch.
+The presentation branch keeps timetable proposal generation and CSV import/export as coordinator tools. Room Finder is read-only and uses the same PostgreSQL reservations as the timetable. A section representative can vote on weekday make-up options, and personal iCalendar feeds use the same published classes as the timetable. The original branch preserves CampusFlow analytics and scheduling, simulation, and the emergency worker.
 
 
 ## Success and demo

@@ -29,6 +29,7 @@ Next.js renders the initial view. React controls interaction and feedback. The d
 | Zod | Runtime validation of browser inputs, dates, API query strings, and mutation shapes. |
 | NextAuth and Argon2 | Credentials sign-in, signed session handling, and password hashing. Database queries check active account and current permissions. |
 | Prisma and PostgreSQL | Relational queries and transactions. PostgreSQL constraints protect reservations and delivery credit when requests race. |
+| iCalendar and `ical-generator` | Standard calendar data for published classes. The feed creates calendar events with stable UIDs and includes revisions and cancellations. |
 | Vitest, Node test runner, and Playwright | Pure and component tests, real-database integration tests, and browser tests against the production build. |
 
 ### Features
@@ -41,6 +42,8 @@ Next.js renders the initial view. React controls interaction and feedback. The d
 | Room Finder | The server supplies an initial snapshot. A date/period check fetches scoped JSON. A room is reserved when its published reservation overlaps the requested interval. A room detail shows bookings for one date without exposing the class identities behind them. |
 | Leave and impact | An assigned faculty member previews affected future classes over inclusive dates and submits a request. The HoD can approve or reject. Approval cancels affected assignments and releases their reservations while keeping the teaching obligation. |
 | Recovery and cover | The coordinator reviews ranked suggestions and their reasons. Available tiers cover substitute, swap, weekday make-up, permitted online, and Saturday exception. The main demo uses a substitute. Exact consent is required for that assignment and HoD approval where Saturday policy applies. |
+| Make-up polls | The coordinator offers two or three weekday placements for an affected class. The designated section representative can cast or replace one preference before the deadline. The coordinator closes the poll and rechecks the preference before saving and publishing a draft. |
+| Personal calendar feeds | Students subscribe to their section and faculty subscribe to their own teaching schedule. The private iCalendar link reads the published timetable. The owner can rotate or revoke the link. The calendar client chooses when to refresh. |
 | Recovery publication | The coordinator previews before and after and commits a selected valid subset. The service checks freshness, scope, eligibility, consent, and conflicts. Replacements, reservations, audit, notices, and repeat-request receipt commit together. |
 | Student timetable and inbox | Section membership limits the timetable. Recipient scope limits notifications. Students can acknowledge a schedule change and follow its link to the current timetable. Read status can update optimistically and then reconcile with the server. |
 | Delivery and reports | Assigned faculty confirms an ended class as held or not held. Authorized coordinator corrections record a reason. Classes Owed counts earned minutes by obligation. Workload shows planned and delivered teaching. The recovery report and audit make changes traceable. |
@@ -68,6 +71,8 @@ Semester → TimetableVersion → TimetableEntry → ClassOccurrence → Resourc
 LeaveRequest → ResolutionPlan / ResolutionItem → SubstitutionRequest
 SchedulePublication → revised ClassOccurrence + Notification + AuditEvent
 TeachingObligation → DeliveryRecord
+TeachingObligation → MakeupPoll → MakeupPollOption / PollVote
+User → CalendarSubscription → published ClassOccurrence feed
 ```
 
 A weekly entry is the recurring instruction. A dated occurrence is one scheduling instance with a start, end, room, and assignee. An obligation is the amount of teaching owed and survives a move. A reservation is the actual resource claim. Delivery is a separate outcome.
@@ -90,7 +95,7 @@ Open separate browser profiles or Playwright-style contexts for coordinator, req
 | Requesting faculty | `faculty@demo.slotwise.test` |
 | Rehearsed substitute | `faculty5@demo-computing.slotwise.test` |
 | Additional faculty | `faculty2@demo-computing.slotwise.test` through `faculty6@demo-computing.slotwise.test`, using the exact invitee shown on the board |
-| Section S1 student | `student@demo.slotwise.test` |
+| Section S1 student and representative | `student@demo.slotwise.test` |
 | Additional Section S3 student | `s3-01@demo-computing.slotwise.test` · use for the expanded-week section scope demo |
 
 ### Live run order
@@ -106,7 +111,10 @@ Open separate browser profiles or Playwright-style contexts for coordinator, req
 9. **Requesting faculty · Class delivery.** Open the separate ended CS101 row. Select **Held** and confirm. In the coordinator profile, show **Reports → Classes owed**, then the relevant confirmation and publication in **Audit**.
 10. **Close.** Show the successful production-build route output and the test results. Leave the CSV preview, generator controls, and Saturday approval for questions if time is tight.
 
-**Alternate make-up demo.** Using a separate ended class, open **Make-up classes** as the assigned faculty member and choose **Report missed class**. Open the coordinator’s **Make-up classes** queue, select that class, compare available weekday placements, save a choice, preview and publish. Open **Schedule changes** as the student to follow the notification to the new weekday make-up. Keep the separate ended class available if your main demo will confirm it as Held.
+### Optional demos after the main walkthrough
+
+1. **Make-up poll · about 3 minutes.** Use the ended CS101 in a separate rehearsal database, or substitute this for the **Held** confirmation in the live run. As the assigned faculty member, open **Make-up classes → Report missed class**. As the coordinator, open that page and choose the missed CS101. Under **Offer a representative poll**, select two weekday options and set a deadline a few minutes ahead in Asia/Kolkata time, before both options start. In the S1 representative’s **Make-up polls**, choose an option and save it. Reload the coordinator’s poll, close it, and choose **Review in Class recovery → Check preferred option**. Save, preview, and publish the draft. The student’s notification leads to the weekday make-up on their timetable. The confirmed preference alone leaves reservations unchanged.
+2. **Personal calendar · about 1 minute.** As the S1 student or the assigned faculty member, open **Calendar feeds → Create subscription**. Open the copied address in a separate browser window to read or download the iCalendar response. Point to a published course, date, and room. Return to SlotWise, revoke the link, and reopen the old address to show that it is unavailable. Keep the URL off any recording or slides. Remote calendar subscriptions require the app to be reachable from the calendar service, and refresh timing depends on that service.
 
 Rehearse with a fresh demo database if you need an untouched state again. A second run against the same records preserves the result of the first run. If a live mutation is slow, use the waiting state to describe the server checks. If a stale preview is rejected, recompute or preview again and continue.
 
@@ -114,9 +122,9 @@ Rehearse with a fresh demo database if you need an untouched state again. A seco
 
 | Presenter | Time | Implementation and rehearsal ownership | Evidence to prepare |
 | --- | --- | --- | --- |
-| Member 1 | **00:00–06:40** | Timetable, Room Finder, route and component walkthrough | Conflict repair, room filter and detail, interval test |
-| Member 2 | **06:40–13:20** | Leave form, approval, candidate ranking, exact cover consent | One affected class, one rejected option, one accepted invitation |
-| Member 3 | **13:20–20:00** | Atomic publication, student inbox, delivery and production checks | Committed replacement, acknowledgement, earned minutes, verified build |
+| Member 1 | **00:00–06:40** | Timetable, Room Finder, route and component walkthrough | Conflict repair, room filter and detail, interval test, calendar link demo |
+| Member 2 | **06:40–13:20** | Leave form, approval, candidate ranking, exact cover consent | One affected class, one rejected option, one accepted invitation, poll demo |
+| Member 3 | **13:20–20:00** | Atomic publication, student inbox, delivery and production checks | Committed replacement, acknowledgement, earned minutes, verified build, calendar event revisions |
 
 Use actual names and contributions when rehearsing. The repository records the original Computing workflows under `rajveer3x` and CampusFlow work under `aditya24ks` / `Aditya kumar Singh`. Use the team’s own record for the third member and for other work of design, implementation, testing, integration, and presentation work to fill in that part. Everyone should be able to point to code they personally reviewed and a flow they personally rehearsed.
 
@@ -217,6 +225,22 @@ if (preview.blockers.length) throw new ScheduleError("CONFLICT", preview.blocker
 
 **Discussion topics.** ISR refreshes public prerendered content on a revalidation schedule. Private timetable data uses request-time rendering. Parallel and intercepting routes, Edge Runtime, and locale routing were explored in the original project. Image optimization with `next/image`, explicit lazy loading, hosted monitoring, and a verified hosted deployment are outside this local presentation scope.
 
+### Additional walkthroughs for the viva
+
+**Make-up poll.** A controlled radio button updates `position` in [PollCard, line 127](src/features/makeup-polls/components.jsx#L127). The submit handler sends the selected position through the [Server Action, line 4](src/features/makeup-polls/actions.js#L4). The [Zod command schema, line 4](src/features/makeup-polls/schema.js#L4) uses `operation` to select the validation rules; opening requires two or three distinct candidates, while voting requires a position. The service checks the current representative and deadline in its transaction. The saved preference comes back to the recovery board for validation against the current schedule.
+
+```jsx
+checked={current === o.position}
+onChange={() => setPosition(o.position)}
+```
+
+**Calendar feed.** The [dynamic GET handler, line 9](src/app/api/calendar/[key]/route.js#L9) awaits the App Router route parameter and calls the server service. The [feed service, line 166](src/server/services/calendar-feeds.js#L166) looks up the hashed key, checks the owner's current scope, and reads published classes. `Content-Type: text/calendar` tells the consumer how to parse the body. The feed returns `private, no-store` to keep it out of shared caches. The teaching obligation is the durable event ID across moves.
+
+```js
+const calendar = await readCalendarFeed((await params).key);
+if (calendar === null) return new Response("Calendar unavailable.", { status: 404, headers });
+```
+
 ## Viva questions and answers
 
 ### Member 1 · React, navigation, timetable, and rooms
@@ -263,13 +287,17 @@ if (preview.blockers.length) throw new ScheduleError("CONFLICT", preview.blocker
 34. **Where do credentials and database secrets live?** Environment variables feed server-only modules. The repository contains a placeholder example. The client receives permitted view models and never needs the database connection string.
 35. **What would change in a real university deployment?** Verify institutional policies and access, provision protected credentials and database backups, configure monitoring, and run the same workflow against the selected host before claiming deployment.
 
+36. **Why does closing a poll leave the timetable unchanged?** The vote records a preference. The coordinator still needs to recheck availability, save a draft, preview it, and publish it in the scheduling transaction.
+37. **How does the calendar link work without a signed-in browser?** Its random key acts as the credential. The database stores a hash. Each read checks that the link is active and the account still has access to that section or teaching schedule. Rotation or revocation invalidates the old key.
+
 ## Results to cite
 
 - On Node 24.22.3, the fresh dependency installation, Prisma generation, schema validation, migration of both presentation and test databases, and production build succeeded. The app emitted static landing/sign-in and request-time protected routes.
-- The final production build passed lint and the bundle check. The complete run passed **60 unit tests**, **131 PostgreSQL integration tests**, and **100 Chrome browser tests** on Node 24.22.3.
+- The final production build passed lint and the bundle check. The complete run passed **60 unit tests**, **139 PostgreSQL integration tests**, and **104 Chrome browser tests** on Node 24.22.3. The bundle check scanned 54 client bundles.
 - The Room Finder regression covers draft versus published data, adjacent periods, invalid period parameters, identity-safe room details, and unauthenticated access. The full end-to-end test covers coordinator, requesting faculty, HoD, substitute, and student.
 - Via the prepared dataset, Chrome checked real sign-in, one affected CS101 class, an ended delivery row, an occupied room, the S1 timetable, and student denial on audit. A separate seeded Chrome rehearsal completed leave approval, exact Faculty 5 consent, recovery publication, the student acknowledgement, and 60 minutes of Held delivery. The local demo database retains its prepared state for the presentation. Room Finder passed axe and horizontal overflow checks at 390, 768, and 1440 px.
 - A disposable copy of the expanded demo also reproduced the exact S1 drag clash, a valid repair and preview, and the five-role CS101 rehearsal through student acknowledgement and 60 Held minutes. The local presentation copy still has the future CS101 class and ended class ready.
+- A disposable copy of the same seeded dataset verified the missed-class poll through the S1 representative, weekday publication, and the student timetable. The S1 iCalendar feed returned 72 events and the revoked URL returned HTTP 404.
 - The current PostgreSQL driver emits a deprecation notice when some existing transactional reads queue concurrent queries. The run used PostgreSQL 17 and the locked dependencies. Hosted behavior remains outside the verification.
 
 If asked to open source, jump to the named section and line. Describe the input, the decision made on that line, the returned output, and the test that checks it.

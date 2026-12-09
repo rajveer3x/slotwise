@@ -34,6 +34,8 @@ The expanded fictional Computing dataset includes six teaching sections, 216 stu
 - Coordinator or admin opens **Timetable → Edit timetable** to create or resume a weekly draft, drag classes or use the Move class form, and publish dated classes. **Generate timetable** starts a proposal.
 - Staff and students browse scoped timetables. **Schedule changes** opens the inbox, and Room Finder uses the same published PostgreSQL reservations.
 - Faculty opens **Make-up classes** to report an ended class as missed. A coordinator or admin opens the same page, picks a conflict-free weekday time and room, and publishes the replacement to the student timetable.
+- A coordinator can offer two or three weekday placements through **Make-up polls**. The section representative saves a preference. The coordinator rechecks that option before publishing.
+- A student or faculty member opens **Calendar feeds** to create, rotate, or revoke a private iCalendar link for their published timetable. In a local demo, open the copied feed in the browser to inspect the `.ics` response. A calendar service needs a reachable app URL to subscribe remotely.
 - Faculty previews and submits leave. The HoD decides it. The coordinator ranks recovery options and requests substitute consent when required.
 - Recovery publication records the new session, reservations, audit event, and student notification together.
 - Faculty confirms an ended class. Classes Owed, Workload, and the recovery report show the resulting teaching figures.

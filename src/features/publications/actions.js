@@ -7,6 +7,7 @@ export async function publicationAction(input) {
     for (const path of [
       "/resolutions",
       "/makeup",
+      "/makeup-polls",
       "/timetable",
       "/dashboard",
       "/leave",

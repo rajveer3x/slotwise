@@ -42,6 +42,8 @@ export const config = {
     "/leave/:path*",
     "/resolutions/:path*",
     "/makeup/:path*",
+    "/makeup-polls/:path*",
+    "/calendar-feeds/:path*",
     "/cover-requests/:path*",
     "/delivery/:path*",
     "/classes-owed/:path*",

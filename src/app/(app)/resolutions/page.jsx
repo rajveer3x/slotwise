@@ -2,13 +2,16 @@ import { requirePageSession } from "#slotwise/server/auth/page-session.js";
 import { AccessError } from "#slotwise/server/auth/session.js";
 import { readResolutionWorkspace } from "#slotwise/server/services/resolutions.js";
 import { ResolutionWorkspaceView } from "#slotwise/features/resolutions/components.jsx";
+import { readRecoveryPolls } from "#slotwise/server/services/makeup-polls.js";
 export default async function ResolutionsPage({ searchParams }) {
   const actor = await requirePageSession(),
     query = await searchParams;
   const leaveId = Array.isArray(query.leave) ? query.leave[0] : query.leave;
-  let workspace;
+  const pollId = typeof query.poll === "string" ? query.poll : undefined;
+  let workspace, polls;
   try {
     workspace = await readResolutionWorkspace(actor.id, leaveId);
+    polls = await readRecoveryPolls(actor.id, workspace, pollId);
   } catch (error) {
     if (error instanceof AccessError)
       return (
@@ -32,7 +35,7 @@ export default async function ResolutionsPage({ searchParams }) {
         substitutes and request exact Saturday approval. Responses reserve nothing. Review Before / After
         changes below, then publish a validated saved subset.
       </p>
-      <ResolutionWorkspaceView workspace={workspace} />
+      <ResolutionWorkspaceView workspace={workspace} polls={polls} pollId={pollId} />
     </main>
   );
 }

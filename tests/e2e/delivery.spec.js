@@ -297,7 +297,7 @@ for (const width of [320, 390, 768, 1440])
     expect(errors).toEqual([]);
   });
 
-test("faculty reports an ended class from Make-up classes and the coordinator publishes a weekday replacement", async ({
+test("reported missed class goes from a representative poll to a published weekday replacement", async ({
   page,
 }) => {
   await login(page, f.teacher.email);
@@ -321,10 +321,56 @@ test("faculty reports an ended class from Make-up classes and the coordinator pu
     .getByRole("link", { name: /CS101/ })
     .click();
   await expect(page.getByText("3. Weekday · First viable tier", { exact: true })).toBeVisible();
+  await db.sectionMembership.updateMany({
+    where: { userId: f.student.id },
+    data: { isRepresentative: true },
+  });
+  await page.getByText("Offer a representative poll", { exact: true }).click();
+  const options = page.getByRole("group", { name: "Options to offer" });
+  await options.getByRole("checkbox").nth(0).check();
+  await options.getByRole("checkbox").nth(1).check();
+  const deadline = new Date(Date.now() + 120_000);
+  const local = { timeZone: "Asia/Kolkata" };
   await page
-    .getByRole("article", { name: "Candidate 1", exact: true })
-    .getByRole("button", { name: "Select candidate" })
-    .click();
+    .getByLabel("Deadline date")
+    .fill(deadline.toLocaleDateString("sv-SE", local));
+  await page.getByLabel("Deadline time").fill(
+    deadline.toLocaleTimeString("en-GB", {
+      ...local,
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  );
+  await page.getByRole("button", { name: "Open poll", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Poll opened" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "View opened poll" }).click();
+  await expect(page).toHaveURL(/\/makeup-polls\?poll=/);
+  const pollUrl = page.url();
+  const student = await page.context().browser().newPage();
+  try {
+    await login(student, f.student.email);
+    await student.goto(pollUrl);
+    await student.getByRole("radio").nth(1).check();
+    await student.getByRole("button", { name: "Save preference" }).click();
+    await expect(student.getByText("Your saved preference")).toBeVisible();
+  } finally {
+    await student.close();
+  }
+  await page.reload();
+  await expect(page.getByText("Representative’s preference")).toBeVisible();
+  expect(
+    await db.classOccurrence.count({ where: { replacesId: f.pastId } }),
+  ).toBe(0);
+  await page.getByRole("button", { name: "Close poll" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Poll closed." }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Review in Class recovery" }).click();
+  await expect(page).toHaveURL(/\/makeup\?class=/);
+  await page.getByRole("button", { name: "Check preferred option" }).click();
+  await expect(page.getByText(/Draft only · 1 selected/)).toBeVisible();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
   const review = page.getByRole("region", { name: "Preview and publish" });
@@ -333,7 +379,15 @@ test("faculty reports an ended class from Make-up classes and the coordinator pu
   await review.getByRole("button", { name: "Publish 1 changes" }).click();
   await expect(review.getByRole("status").filter({ hasText: "Published 1 changes." })).toBeVisible();
 
-  const replacement = await db.classOccurrence.findFirstOrThrow({ where: { replacesId: f.pastId } });
+  const replacement = await db.classOccurrence.findFirstOrThrow({
+    where: { replacesId: f.pastId },
+    include: { room: { select: { code: true } } },
+  });
+  const preferred = await db.makeupPollOption.findFirstOrThrow({
+    where: { poll: { occurrenceId: f.pastId }, position: 2 },
+  });
+  expect(replacement.startAt).toEqual(preferred.startAt);
+  expect(replacement.room.code).toBe(preferred.roomCode);
   expect(replacement).toMatchObject({
     teachingObligationId: f.obligationId,
     resolutionTier: 3,
