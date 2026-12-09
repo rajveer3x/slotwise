@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "#slotwise/components/ui/button.jsx";
 import { Input } from "#slotwise/components/ui/input.jsx";
-import { days, clockTime, completeness } from "#slotwise/domain/scheduling/timetable.js";
+import { addDays, days, clockTime, completeness } from "#slotwise/domain/scheduling/timetable.js";
 import { timetableAction } from "./actions.js";
 function Feedback({ result }) {
   return (
@@ -46,8 +46,10 @@ function useCommand() {
 }
 export function CreateDraft({ semester, today }) {
   const { pending, result, run } = useCommand();
-  const [date, setDate] = useState(semester.startDate > today ? semester.startDate : today),
-    router = useRouter();
+  const earliest = semester.startDate > today ? semester.startDate : today;
+  const tomorrow = addDays(today, 1);
+  const [date, setDate] = useState(earliest === today && tomorrow <= semester.endDate ? tomorrow : earliest);
+  const router = useRouter();
   return (
     <section className="schedule-panel" aria-labelledby="create-draft-heading">
       <h2 id="create-draft-heading" className="text-lg font-semibold">
@@ -79,7 +81,7 @@ export function CreateDraft({ semester, today }) {
             <Input
               type="date"
               required
-              min={semester.startDate > today ? semester.startDate : today}
+              min={earliest}
               max={semester.endDate}
               value={date}
               onChange={(e) => setDate(e.target.value)}

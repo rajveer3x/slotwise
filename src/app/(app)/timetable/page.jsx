@@ -116,12 +116,69 @@ export default async function TimetablePage({ searchParams }) {
         {semester.name} · {draft ? "Draft — not reserved" : "Published schedule"} · Revision{" "}
         {semester.scheduleRevision}
       </p>
-      {snapshot.canEdit && (
-        <div className="mt-4 flex flex-wrap gap-4">
-          <Link className="inline-link" href={`/csv?${new URLSearchParams({ semester: semester.id })}`}>
-            CSV import and export
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {snapshot.canEdit && (
+          <>
+            <Link
+              className={buttonClassName(draft ? "secondary" : "primary")}
+              href={draft ? publishedHref(view, week, resource) : "#timetable-editor"}
+            >
+              {draft ? "View published timetable" : "Edit timetable"}
+            </Link>
+            {!draft && (
+              <Link className={buttonClassName("secondary")} href="#timetable-generator">
+                Generate timetable
+              </Link>
+            )}
+            <Link className="inline-link" href={`/csv?${new URLSearchParams({ semester: semester.id })}`}>
+              CSV import and export
+            </Link>
+          </>
+        )}
+        {!student && (
+          <Link className={buttonClassName("secondary")} href="/makeup">
+            Make-up classes
           </Link>
-        </div>
+        )}
+        <Link className="inline-link" href="/notifications">
+          Schedule changes
+        </Link>
+      </div>
+      {!snapshot.canEdit && !student && (
+        <p className="mt-3 text-sm text-text-secondary">
+          Coordinators and administrators can create a draft, drag classes to another teaching slot, and
+          publish updates.
+        </p>
+      )}
+      {snapshot.canEdit && !draft && (
+        <section
+          id="timetable-editor"
+          tabIndex={-1}
+          className="mt-6 scroll-mt-4"
+          aria-labelledby="edit-timetable-heading"
+        >
+          <h2 id="edit-timetable-heading" className="text-lg font-semibold">
+            Update the published timetable
+          </h2>
+          <p className="mb-4 mt-2 text-text-secondary">
+            Open a weekly draft to drag classes or use the Move class form. Preview conflicts and dated
+            changes, then publish when ready.
+          </p>
+          {snapshot.drafts.length > 0 && (
+            <div className="mb-4 flex flex-wrap gap-3">
+              {snapshot.drafts.map((item, index) => (
+                <Link
+                  key={item.id}
+                  className={buttonClassName("secondary")}
+                  href={`/timetable?${new URLSearchParams({ semester: semester.id, draft: item.id })}`}
+                >
+                  Open draft {index + 1} · {item.effectiveFrom}
+                </Link>
+              ))}
+            </div>
+          )}
+          <CreateDraft key={semester.id} semester={semester} today={snapshot.today} />
+        </section>
       )}
 
       {!draft && !student && (
@@ -284,17 +341,14 @@ export default async function TimetablePage({ searchParams }) {
         </section>
       )}
 
-      {snapshot.canEdit && (
-        <div className="mt-8 grid gap-6">
-          {!draft && (
-            <GenerationPanel
-              key={semester.id}
-              semester={semester}
-              today={snapshot.today}
-              hasAllocations={!!data?.allocations.some((a) => a.semesterId === semester.id && !a.archived)}
-            />
-          )}
-          <CreateDraft semester={semester} today={snapshot.today} />
+      {snapshot.canEdit && !draft && (
+        <div id="timetable-generator" tabIndex={-1} className="mt-8 scroll-mt-4">
+          <GenerationPanel
+            key={semester.id}
+            semester={semester}
+            today={snapshot.today}
+            hasAllocations={!!data?.allocations.some((a) => a.semesterId === semester.id && !a.archived)}
+          />
         </div>
       )}
     </main>

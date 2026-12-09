@@ -12,7 +12,7 @@ export const deliveryTime = (value) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
-export function DeliveryView({ workspace: w, ledger = false }) {
+export function DeliveryView({ workspace: w, ledger = false, makeup = false }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState();
@@ -122,12 +122,12 @@ export function DeliveryView({ workspace: w, ledger = false }) {
       ) : (
         <section className="mt-6" aria-labelledby="delivery-heading">
           <h2 id="delivery-heading" className="text-lg font-semibold">
-            Class delivery
+            {makeup ? "Report and track missed classes" : "Class delivery"}
           </h2>
           <p className="mt-2">
-            Confirm the full scheduled duration after a class ends. This is a teaching confirmation, not
-            student attendance. Coordinators must give an audit reason when confirming or correcting an
-            outcome.
+            {makeup
+              ? "Report a class after its scheduled end. The coordinator can review available slots and publish a replacement."
+              : "Confirm the full scheduled duration after a class ends. Coordinators give an audit reason when confirming or correcting an outcome."}
           </p>
           {w.classes.length ? (
             <ul className="mt-4 grid gap-4">
@@ -155,9 +155,21 @@ export function DeliveryView({ workspace: w, ledger = false }) {
                     </strong>
                   </p>
                   {(c.canConfirm || c.canCorrect) && (
-                    <DeliveryForm record={c} coordinator={w.coordinator} onResult={setFeedback} />
+                    <DeliveryForm
+                      record={c}
+                      coordinator={w.coordinator}
+                      onResult={setFeedback}
+                      makeup={makeup}
+                    />
                   )}
-                  {!c.canConfirm && !c.canCorrect && (
+                  {makeup && !c.canConfirm && (
+                    <p className="mt-3 text-sm">
+                      {c.makeupPending
+                        ? "Waiting for a make-up to be scheduled."
+                        : "A replacement or delivery is recorded for this obligation."}
+                    </p>
+                  )}
+                  {!makeup && !c.canConfirm && !c.canCorrect && (
                     <p className="mt-3 text-sm text-text-secondary">
                       {c.schedulingStatus === "CANCELLED" && !c.currentRecordId
                         ? "Cancelled or replaced assignment; no delivery action is available."
@@ -171,7 +183,7 @@ export function DeliveryView({ workspace: w, ledger = false }) {
                   {c.canRecover && (
                     <Link
                       className="inline-link mt-3 inline-block"
-                      href={`/resolutions?leave=${encodeURIComponent(c.id)}`}
+                      href={`/makeup?class=${encodeURIComponent(c.id)}`}
                     >
                       Arrange recovery for this obligation
                     </Link>
@@ -202,7 +214,9 @@ export function DeliveryView({ workspace: w, ledger = false }) {
             </ul>
           ) : (
             <p className="schedule-panel mt-4">
-              No assigned classes in this semester. Published assignments will appear here.
+              {makeup
+                ? "No ended classes to report or missed classes to track for this semester."
+                : "No assigned classes in this semester. Published assignments will appear here."}
             </p>
           )}
         </section>
@@ -210,7 +224,7 @@ export function DeliveryView({ workspace: w, ledger = false }) {
     </>
   );
 }
-function DeliveryForm({ record: c, coordinator, onResult }) {
+function DeliveryForm({ record: c, coordinator, onResult, makeup }) {
   const router = useRouter();
   const [expected, setExpected] = useState(c.currentRecordId);
   const [status, setStatus] = useState(c.deliveryStatus === "HELD" ? "NOT_HELD" : "HELD");
@@ -232,7 +246,7 @@ function DeliveryForm({ record: c, coordinator, onResult }) {
         const r = await deliveryAction({
           operation: c.currentRecordId ? "correct" : "confirm",
           occurrenceId: c.id,
-          status,
+          status: makeup ? "NOT_HELD" : status,
           expectedRecordId: expected,
           ...(coordinator ? { reason } : {}),
           requestId: key.current ?? (key.current = crypto.randomUUID()),
@@ -265,22 +279,26 @@ function DeliveryForm({ record: c, coordinator, onResult }) {
         submit();
       }}
     >
-      <label htmlFor={`outcome-${c.id}`}>
-        {c.currentRecordId ? "Corrected outcome" : "Delivery outcome"}
-      </label>
-      <select
-        id={`outcome-${c.id}`}
-        className="input"
-        disabled={pending || stale}
-        value={status}
-        onChange={(e) => {
-          setStatus(e.target.value);
-          edit();
-        }}
-      >
-        <option value="HELD">Held — full scheduled duration</option>
-        <option value="NOT_HELD">Not held — no credit</option>
-      </select>
+      {!makeup && (
+        <>
+          <label htmlFor={`outcome-${c.id}`}>
+            {c.currentRecordId ? "Corrected outcome" : "Delivery outcome"}
+          </label>
+          <select
+            id={`outcome-${c.id}`}
+            className="input"
+            disabled={pending || stale}
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              edit();
+            }}
+          >
+            <option value="HELD">Held — full scheduled duration</option>
+            <option value="NOT_HELD">Not held — no credit</option>
+          </select>
+        </>
+      )}
       {coordinator && (
         <>
           <label htmlFor={`reason-${c.id}`}>
@@ -301,7 +319,13 @@ function DeliveryForm({ record: c, coordinator, onResult }) {
         </>
       )}
       <Button type="submit" className="justify-self-start" disabled={pending || stale}>
-        {pending ? "Saving…" : c.currentRecordId ? "Save correction" : "Confirm delivery"}
+        {pending
+          ? "Saving…"
+          : makeup
+            ? "Report missed class"
+            : c.currentRecordId
+              ? "Save correction"
+              : "Confirm delivery"}
       </Button>
       <p id={`feedback-${c.id}`} role="status" className={result?.ok ? "text-success" : "text-danger"}>
         {result?.message}

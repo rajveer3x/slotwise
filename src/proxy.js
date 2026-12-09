@@ -41,6 +41,7 @@ export const config = {
     "/timetable/:path*",
     "/leave/:path*",
     "/resolutions/:path*",
+    "/makeup/:path*",
     "/cover-requests/:path*",
     "/delivery/:path*",
     "/classes-owed/:path*",

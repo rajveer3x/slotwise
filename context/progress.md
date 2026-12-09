@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-09
 
+## Visible timetable editing and make-up classes — 2026-12-09
+
+- Put **Edit timetable**, **Generate timetable**, and **Schedule changes** above the published timetable. Coordinators and administrators can create or reopen a weekly draft from the editor panel. Drag, the keyboard Move class form, clash feedback, preview, and publication use the existing timetable service. HoD and faculty see which roles can edit.
+- Added [Make-up classes](../src/app/(app)/makeup/page.jsx) in staff navigation. Assigned faculty can report an ended class as missed and track it. The coordinator or administrator reviews the missed-class queue, compares available dates, periods, and rooms, saves a draft, previews the replacement, and publishes. The published weekday make-up is labelled in the student's timetable and appears in their inbox.
+- Reused the existing delivery, resolution, permission, and publication transactions. The missed-class queue uses cancelled, not-held occurrences with outstanding obligations. Future or unassigned classes cannot be reported through the existing delivery service. The ordinary approved-leave recovery workflow is still available under Class recovery.
+- Updated [demo instructions](../README.md) and the [viva walkthrough](../PRESENTATION_GUIDE.md). The local presentation database remains prepared for a live report and scheduling demo.
+
+Checks passed on Node 24.22.3: lint, production build, 51 client bundles, 60 unit tests, and 131 real PostgreSQL integration tests. The focused Chrome suite passed 40 tests across timetable, delivery, resolution, and publication. After the final queue guard, three Chrome tests reverified drag and clash repair, and faculty reporting through student-visible publication. A read-only smoke against the local demo confirmed the HoD role hint, coordinator editor entry, and faculty report button. Next step is to rehearse both paths from the visible timetable and make-up links.
+
 ## Presentation refactor and viva guide — 2026-12-09
 
 Completed the local presentation branch and guide. The preceding feature handoffs in Git history and entries further down this file describe the original implementation and recordings.

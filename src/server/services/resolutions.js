@@ -169,26 +169,29 @@ export async function buildResolutionBoard(tx, actor, leaveId, override) {
     computedAt: s.now,
     labels,
   };
-  return { board, plan, snapshot: s };
+  return { board, plan, snapshot: s, sourceKind: leave.kind };
 }
-export async function readResolutionWorkspace(actorId, leaveId) {
+export async function readResolutionWorkspace(actorId, leaveId, { missedOnly = false } = {}) {
   return getDb().$transaction(
     async (tx) => {
       const actor = await resolutionActor(tx, actorId);
-      const requests = await tx.leaveRequest.findMany({
-        where: { departmentId: actor.departmentId, status: "APPROVED" },
-        select: {
-          id: true,
-          startDate: true,
-          endDate: true,
-          faculty: { select: { user: { select: { name: true } } } },
-        },
-        orderBy: [{ startDate: "asc" }, { id: "asc" }],
-      });
+      const requests = missedOnly
+        ? []
+        : await tx.leaveRequest.findMany({
+            where: { departmentId: actor.departmentId, status: "APPROVED" },
+            select: {
+              id: true,
+              startDate: true,
+              endDate: true,
+              faculty: { select: { user: { select: { name: true } } } },
+            },
+            orderBy: [{ startDate: "asc" }, { id: "asc" }],
+          });
       const missed = await tx.classOccurrence.findMany({
         where: {
           departmentId: actor.departmentId,
           deliveryStatus: "NOT_HELD",
+          schedulingStatus: "CANCELLED",
           replacement: null,
           teachingObligation: {
             occurrences: { none: { OR: [{ schedulingStatus: "ACTIVE" }, { deliveryStatus: "HELD" }] } },
@@ -202,12 +205,16 @@ export async function readResolutionWorkspace(actorId, leaveId) {
         },
         orderBy: [{ startAt: "asc" }, { id: "asc" }],
       });
-      const selected = leaveId ?? requests[0]?.id ?? missed[0]?.id;
+      const selected = missedOnly ? leaveId : (leaveId ?? requests[0]?.id ?? missed[0]?.id);
+      const selectedSource = selected ? await buildResolutionBoard(tx, actor, selected) : null;
+      if (missedOnly && selectedSource && selectedSource.sourceKind !== "not-held") {
+        throw new AccessError("FORBIDDEN");
+      }
       return {
         requests,
         missed,
         leaveId: selected ?? null,
-        board: selected ? (await buildResolutionBoard(tx, actor, selected)).board : null,
+        board: selectedSource?.board ?? null,
       };
     },
     { isolationLevel: "RepeatableRead", timeout: 30000 },

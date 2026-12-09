@@ -118,6 +118,7 @@ test("coordinator reasoned correction reverses credit and exposes history and or
   await expect(page.getByText("Held · 60 min · Replaced by correction")).toBeVisible();
   await expect(page.getByText("Not held · 0 min · Current")).toBeVisible();
   await page.getByRole("link", { name: "Arrange recovery for this obligation" }).click();
+  await expect(page).toHaveURL(/\/makeup\?class=/);
   await expect(page.getByRole("heading", { name: "Resolution board", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Not-held recovery" })).toContainText("CS101");
   await page
@@ -295,3 +296,60 @@ for (const width of [320, 390, 768, 1440])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
   });
+
+test("faculty reports an ended class from Make-up classes and the coordinator publishes a weekday replacement", async ({
+  page,
+}) => {
+  await login(page, f.teacher.email);
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Make-up classes" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Report and track missed classes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Report missed class" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Report missed class" }).click();
+  await expect(page.getByText("Waiting for a make-up to be scheduled.")).toBeVisible();
+  await page.goto(`/makeup?class=${f.pastId}`);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page);
+  await page.goto("/makeup");
+  await page
+    .getByRole("navigation", { name: "Not-held recovery" })
+    .getByRole("link", { name: /CS101/ })
+    .click();
+  await expect(page.getByText("3. Weekday · First viable tier", { exact: true })).toBeVisible();
+  await page
+    .getByRole("article", { name: "Candidate 1", exact: true })
+    .getByRole("button", { name: "Select candidate" })
+    .click();
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
+  const review = page.getByRole("region", { name: "Preview and publish" });
+  await review.getByRole("button", { name: "Preview selected changes" }).click();
+  await expect(review.getByRole("heading", { name: "Before / After · Asia/Kolkata" })).toBeVisible();
+  await review.getByRole("button", { name: "Publish 1 changes" }).click();
+  await expect(review.getByRole("status").filter({ hasText: "Published 1 changes." })).toBeVisible();
+
+  const replacement = await db.classOccurrence.findFirstOrThrow({ where: { replacesId: f.pastId } });
+  expect(replacement).toMatchObject({
+    teachingObligationId: f.obligationId,
+    resolutionTier: 3,
+    deliveryStatus: "PENDING",
+  });
+  expect(await db.resourceReservation.count({ where: { occurrenceId: replacement.id } })).toBe(3);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, f.student.email);
+  await page.goto("/notifications");
+  const change = page.getByRole("article").filter({ hasText: "Schedule recovery published." });
+  await expect(change).toBeVisible();
+  await change.getByRole("link", { name: "Open current timetable" }).click();
+  await expect(page.locator(".timetable-desktop article").filter({ hasText: "Weekday" })).toContainText(
+    "CS101",
+  );
+  await page.goto("/makeup");
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+});

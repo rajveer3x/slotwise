@@ -94,6 +94,7 @@ function PublishedClass({ occurrence: o, showSection }) {
       {o.resolutionTier && (
         <p className="published-class-recovery">
           {recovery} · Original {o.originalDate}
+          {o.resolutionTier === 3 && " · Weekday make-up"}
         </p>
       )}
       {o.meetingUrl && (

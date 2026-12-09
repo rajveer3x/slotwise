@@ -92,7 +92,7 @@ Open separate browser profiles or Playwright-style contexts for coordinator, req
 
 ### Live run order
 
-1. **Coordinator · Timetable.** Open the seeded published week and show a section view. Create or open a rehearsal draft effective on a future date. Select a class and try an occupied teacher/section/room interval. Read the conflict and apply a valid suggestion. Preview the dated result. The starting timetable is already published, so the live leave scenario can continue from the known original class. If you publish the edited draft, choose a later effective date and recheck the printed date's leave preview before the presentation.
+1. **Coordinator · Timetable.** Open the seeded published week and show a section view. Click **Edit timetable** above the weekly grid. Create or open a rehearsal draft effective on a future date. Select a class and try an occupied teacher/section/room interval. Read the conflict and apply a valid suggestion. Preview the dated result. The starting timetable is already published, so the live leave scenario can continue from the known original class. If you publish the edited draft, choose a later effective date and recheck the printed date's leave preview before the presentation.
 2. **Coordinator · Room Finder.** Select the printed leave date. Check the appropriate teaching period and find R1 in the list. Open its detail and point to the reservation. Explain the link from published timetable to occupancy.
 3. **Requesting faculty · Leave & impact.** Put the same printed date in both inclusive fields. Preview impact, point to the class and minutes, then submit. Use an ordinary synthetic reason. Open the request link in the HoD profile.
 4. **HoD · Leave & impact.** Review the request and approve it. Explain the effect on the future occurrence and the continuing teaching obligation.
@@ -102,6 +102,8 @@ Open separate browser profiles or Playwright-style contexts for coordinator, req
 8. **Student · Notifications and timetable.** Open the new recovery notification, acknowledge it, and follow **Open current timetable**. Refresh to demonstrate persistence. Show the new assignee or class placement for S1.
 9. **Requesting faculty · Class delivery.** Open the separate ended CS101 row. Select **Held** and confirm. In the coordinator profile, show **Reports → Classes owed**, then the relevant confirmation and publication in **Audit**.
 10. **Close.** Show the successful production-build route output and the test results. Leave the CSV preview, generator controls, and Saturday approval for questions if time is tight.
+
+**Alternate make-up demo.** Using a separate ended class, open **Make-up classes** as the assigned faculty member and choose **Report missed class**. Open the coordinator’s **Make-up classes** queue, select that class, compare available weekday placements, save a choice, preview and publish. Open **Schedule changes** as the student to follow the notification to the new weekday make-up. Keep the separate ended class available if your main demo will confirm it as Held.
 
 Rehearse with a fresh demo database if you need an untouched state again. A second run against the same records preserves the result of the first run. If a live mutation is slow, use the waiting state to describe the server checks. If a stale preview is rejected, recompute or preview again and continue.
 
@@ -261,7 +263,7 @@ if (preview.blockers.length) throw new ScheduleError("CONFLICT", preview.blocker
 ## Results to cite
 
 - On Node 24.22.3, the fresh dependency installation, Prisma generation, schema validation, migration of both presentation and test databases, and production build succeeded. The app emitted static landing/sign-in and request-time protected routes.
-- ESLint passed. Vitest passed **60** tests, the real PostgreSQL suite passed **131**, and Chrome passed **99** browser tests. The bundle inspection checked **49** client bundles with server environment values configured.
+- ESLint passed. Vitest passed **60** tests, the real PostgreSQL suite passed **131**, and Chrome passed **99** browser tests. The follow-up timetable and make-up checks passed **40** focused Chrome tests, with drag, clash repair, and make-up publication rechecked on the final build. The latest bundle inspection checked **51** client bundles with server environment values configured.
 - The Room Finder regression covers draft versus published data, adjacent periods, invalid period parameters, identity-safe room details, and unauthenticated access. The full end-to-end test covers coordinator, requesting faculty, HoD, substitute, and student.
 - Via the prepared dataset, Chrome checked real sign-in, one affected CS101 class, an ended delivery row, an occupied room, the S1 timetable, and student denial on audit. A separate seeded Chrome rehearsal completed leave approval, exact Faculty 5 consent, recovery publication, the student acknowledgement, and 60 minutes of Held delivery. The local demo database retains its prepared state for the presentation. Room Finder passed axe and horizontal overflow checks at 390, 768, and 1440 px.
 - The current PostgreSQL driver emits a deprecation notice when some existing transactional reads queue concurrent queries. The run used PostgreSQL 17 and the locked dependencies. Hosted behavior remains outside the verification.

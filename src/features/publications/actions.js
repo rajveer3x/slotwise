@@ -6,6 +6,7 @@ export async function publicationAction(input) {
   if (result.ok && result.publicationId)
     for (const path of [
       "/resolutions",
+      "/makeup",
       "/timetable",
       "/dashboard",
       "/leave",

@@ -29,8 +29,9 @@ The login screen offers synthetic account presets. Sign in with `DEMO_SEED_PASSW
 
 ## What to show
 
-- Coordinator or admin edits weekly drafts with manual clash repair or a generated proposal and publishes dated classes.
-- Staff and students browse scoped timetables. Room Finder uses the same published PostgreSQL reservations.
+- Coordinator or admin opens **Timetable → Edit timetable** to create or resume a weekly draft, drag classes or use the Move class form, and publish dated classes. **Generate timetable** starts a proposal.
+- Staff and students browse scoped timetables. **Schedule changes** opens the inbox, and Room Finder uses the same published PostgreSQL reservations.
+- Faculty opens **Make-up classes** to report an ended class as missed. A coordinator or admin opens the same page, picks a conflict-free weekday time and room, and publishes the replacement to the student timetable.
 - Faculty previews and submits leave. The HoD decides it. The coordinator ranks recovery options and requests substitute consent when required.
 - Recovery publication records the new session, reservations, audit event, and student notification together.
 - Faculty confirms an ended class. Classes Owed, Workload, and the recovery report show the resulting teaching figures.

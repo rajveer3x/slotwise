@@ -11,6 +11,7 @@ import {
   Bell,
   CalendarDays,
   CalendarOff,
+  CalendarPlus,
   ChevronRight,
   DoorOpen,
   GraduationCap,
@@ -36,6 +37,7 @@ export function AppShell({ name, role, department, children }) {
     ...(role !== "STUDENT"
       ? [
           { href: "/leave", label: "Leave & impact", icon: CalendarOff },
+          { href: "/makeup", label: "Make-up classes", icon: CalendarPlus },
           { href: "/cover-requests", label: "Cover & exceptions", icon: ShieldCheck },
         ]
       : []),

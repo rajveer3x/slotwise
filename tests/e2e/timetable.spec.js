@@ -33,7 +33,12 @@ async function login(page, email = f.coordinator.email) {
 }
 async function create(page) {
   await page.goto("/timetable");
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByRole("link", { name: "Edit timetable", exact: true }).click();
+  await expect(page).toHaveURL(/#timetable-editor$/);
+  await page
+    .getByRole("region", { name: "Update the published timetable" })
+    .getByRole("button", { name: "Create draft", exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "Weekly draft · Version 1" })).toBeVisible();
 }
 async function place(page, index, start = 540 + index * 60, end = 600 + index * 60) {

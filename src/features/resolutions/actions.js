@@ -5,6 +5,7 @@ export async function resolutionAction(input) {
   const result = await mutateResolution(input);
   if (result.ok) {
     revalidatePath("/resolutions");
+    revalidatePath("/makeup");
     revalidatePath("/notifications");
     revalidatePath("/audit");
   }

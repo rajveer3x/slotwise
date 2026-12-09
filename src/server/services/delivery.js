@@ -316,12 +316,15 @@ async function readWorkspace(actorId, semesterId, ledgerOnly) {
         classes: occurrences
           .map((o) => {
             const current = o.deliveryRecords.find((r) => r.current);
-            const eligible =
-              o.endAt.toISOString() <= now &&
+            const hasOtherAssignment = o.teachingObligation.occurrences.some(
+              (x) => x.id !== o.id && (x.schedulingStatus === "ACTIVE" || x.deliveryStatus === "HELD"),
+            );
+            const eligible = o.endAt.toISOString() <= now && !o.replacement && !hasOtherAssignment;
+            const makeupPending =
+              o.deliveryStatus === "NOT_HELD" &&
+              o.schedulingStatus === "CANCELLED" &&
               !o.replacement &&
-              !o.teachingObligation.occurrences.some(
-                (x) => x.id !== o.id && (x.schedulingStatus === "ACTIVE" || x.deliveryStatus === "HELD"),
-              );
+              !hasOtherAssignment;
             return {
               id: o.id,
               course: `${o.teachingObligation.allocation.course.code} · ${o.teachingObligation.allocation.course.name}`,
@@ -336,13 +339,8 @@ async function readWorkspace(actorId, semesterId, ledgerOnly) {
               canConfirm:
                 eligible && !current && o.schedulingStatus === "ACTIVE" && o.deliveryStatus === "PENDING",
               canCorrect: eligible && manager && !!current,
-              canRecover:
-                manager &&
-                o.deliveryStatus === "NOT_HELD" &&
-                !o.replacement &&
-                !o.teachingObligation.occurrences.some(
-                  (x) => x.schedulingStatus === "ACTIVE" || x.deliveryStatus === "HELD",
-                ),
+              canRecover: manager && makeupPending,
+              makeupPending,
               history: o.deliveryRecords.map((r) => ({
                 ...r,
                 confirmedBy: r.confirmedBy.name,

@@ -10,6 +10,7 @@ export async function deliveryAction(input) {
       "/timetable",
       "/dashboard",
       "/resolutions",
+      "/makeup",
       "/leave",
       "/cover-requests",
       "/workload",

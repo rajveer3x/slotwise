@@ -7,40 +7,42 @@ import { rejectionLabels, tierNames } from "#slotwise/domain/resolution/engine.j
 import { RequestSelectedConsent, statusLabel } from "#slotwise/features/covers/components.jsx";
 import { PublicationReview } from "#slotwise/features/publications/components.jsx";
 import { resolutionAction } from "./actions.js";
-export function ResolutionWorkspaceView({ workspace: w }) {
+export function ResolutionWorkspaceView({ workspace: w, missedOnly = false }) {
   return (
     <>
-      <nav aria-label="Approved leave" className="my-6">
-        <h2 className="mb-3 font-semibold">Approved leave</h2>
-        {w.requests.length ? (
-          <ul className="grid gap-2">
-            {w.requests.map((r) => (
-              <li key={r.id}>
-                <Link
-                  className="inline-link"
-                  href={`/resolutions?leave=${encodeURIComponent(r.id)}`}
-                  aria-current={w.leaveId === r.id ? "page" : undefined}
-                >
-                  {r.faculty.user.name} · {r.startDate} to {r.endDate}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="schedule-panel">
-            No approved leave yet. Not-held classes can be recovered separately below.
-          </p>
-        )}
-      </nav>
+      {!missedOnly && (
+        <nav aria-label="Approved leave" className="my-6">
+          <h2 className="mb-3 font-semibold">Approved leave</h2>
+          {w.requests.length ? (
+            <ul className="grid gap-2">
+              {w.requests.map((r) => (
+                <li key={r.id}>
+                  <Link
+                    className="inline-link"
+                    href={`/resolutions?leave=${encodeURIComponent(r.id)}`}
+                    aria-current={w.leaveId === r.id ? "page" : undefined}
+                  >
+                    {r.faculty.user.name} · {r.startDate} to {r.endDate}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="schedule-panel">
+              No approved leave yet. Not-held classes can be recovered separately below.
+            </p>
+          )}
+        </nav>
+      )}
       <nav aria-label="Not-held recovery" className="my-6">
-        <h2 className="mb-3 font-semibold">Not-held classes</h2>
+        <h2 className="mb-3 font-semibold">Classes waiting for make-up</h2>
         {w.missed.length ? (
           <ul className="grid gap-2">
             {w.missed.map((r) => (
               <li key={r.id}>
                 <Link
                   className="inline-link"
-                  href={`/resolutions?leave=${encodeURIComponent(r.id)}`}
+                  href={`/makeup?class=${encodeURIComponent(r.id)}`}
                   aria-current={w.leaveId === r.id ? "page" : undefined}
                 >
                   {r.teachingObligation.allocation.course.code} · {r.faculty.user.name} · {r.localDate} · Not
@@ -50,7 +52,7 @@ export function ResolutionWorkspaceView({ workspace: w }) {
             ))}
           </ul>
         ) : (
-          <p>No unresolved not-held classes. Ordinary missed classes remain separate from leave.</p>
+          <p>There are no missed classes waiting for a make-up.</p>
         )}
       </nav>
       {w.board && w.leaveId && <ResolutionBoard key={w.leaveId} initial={w.board} leaveId={w.leaveId} />}
