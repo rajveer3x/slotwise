@@ -1,5 +1,12 @@
 # SlotWise technology
 
+## Presentation branch toolchain
+
+Use Node 24, npm, React 19, Next.js 16, Tailwind CSS, NextAuth, Zod, Prisma 7, and PostgreSQL 17. Authored code uses JavaScript and JSX. Native Node runs seed and integration scripts with the `react-server` condition. Prisma generates its JavaScript client in dependencies. Vitest and Playwright cover the retained app.
+
+Use the [current setup and checks](../README.md) for this branch. The versioned notes below describe previous feature handoffs.
+
+
 ## Status
 
 Feature 000 installed the foundation on 2026-11-12. Features 001 and 002 added local authentication and persistent scoped master data on 2026-11-13; later-feature libraries remain planned. Feature 002 adds no dependencies. Actual versions and checks are recorded below. The proposal's Next.js 15 is not a version requirement. Keep a compatible non-prerelease dependency set and one npm lockfile; follow a course-mandated major if one is supplied later. Git is initialized on `main` with origin `https://github.com/rajveer3x/slotwise.git`; the initial README commit is pushed, and foundation/auth source is included in the subsequent local feature commit.

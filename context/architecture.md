@@ -2,7 +2,7 @@
 
 ## Shape
 
-Build one Next.js application with PostgreSQL. The browser displays server-fetched data and sends user intent through authenticated server mutations. Services authorize, validate business rules, persist changes, and return structured outcomes. The core recommendation engine is deterministic TypeScript with no database or network calls inside its scoring functions.
+Build one Next.js application with PostgreSQL. The browser displays server-fetched data and sends user intent through authenticated server mutations. Services authorize, validate business rules, persist changes, and return structured outcomes. The core recommendation engine is deterministic JavaScript with no database or network calls inside its scoring functions.
 
 ```text
 Server Component -> authorized query service -> Prisma -> PostgreSQL
@@ -10,6 +10,12 @@ Client form/grid -> Server Action -> authorization + Zod -> domain service
                                                         -> transaction
 Pure engine <- immutable scheduling snapshot              -> audit + notifications
 ```
+
+## Presentation branch
+
+Application, configuration, seeds, and tests use JavaScript and JSX. Next.js and native Node resolve shared imports through the `#slotwise/*` package mapping. Prisma generates the JavaScript client for `@prisma/client`. The SQL migration history remains valid for existing data.
+
+Authenticated timetable pages read published ClassOccurrence rows. The room API and room detail use ResourceReservation intervals, filtered by department. A browser Fetch request refreshes the room list after a selected date or period changes. Descriptions of deferred features below record their historical implementation.
 
 ## Proposed layout
 
@@ -34,7 +40,7 @@ src/
   server/{auth,db,queries,services}/
   domain/{scheduling,resolution,workload}/
   lib/
-prisma/{schema.prisma,migrations,seed.ts}
+prisma/{schema.prisma,migrations,seed.js}
 tests/{unit,integration,e2e}/
 context/
 ```

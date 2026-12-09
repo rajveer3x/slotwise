@@ -165,25 +165,25 @@ Before creating or editing a UI file, inspect these implemented references:
 | Existing file | Reuse or learn from |
 | --- | --- |
 | [globals.css](../src/app/globals.css) | Semantic theme tokens, button/input styles, app-content, schedule-panel, timetable and responsive/container-query rules |
-| [app-shell.tsx](../src/components/app-shell.tsx) | Charcoal navigation, active pills, account bar, campus text, mobile drawer and role-aware links |
-| [brand.tsx](../src/components/brand.tsx) | SlotWise mark/wordmark; do not create another logo |
-| [button.tsx](../src/components/ui/button.tsx) | Shared primary/secondary Button, pending/disabled behaviour and link class helper |
-| [input.tsx](../src/components/ui/input.tsx) | Shared labelled-input styling and validation hooks |
-| [dashboard/page.tsx](../src/app/(app)/dashboard/page.tsx) | Overview composition, honest data summaries and graph alternatives |
-| [leave/components.tsx](../src/features/leave/components.tsx) | Existing form/preview structure and status feedback |
-| [resolutions/components.tsx](../src/features/resolutions/components.tsx) | Candidate cards, readable details, selected options and draft controls |
+| [app-shell.jsx](../src/components/app-shell.jsx) | Charcoal navigation, active pills, account bar, campus text, mobile drawer and role-aware links |
+| [brand.jsx](../src/components/brand.jsx) | SlotWise mark/wordmark; do not create another logo |
+| [button.jsx](../src/components/ui/button.jsx) | Shared primary/secondary Button, pending/disabled behaviour and link class helper |
+| [input.jsx](../src/components/ui/input.jsx) | Shared labelled-input styling and validation hooks |
+| [dashboard/page.jsx](../src/app/(app)/dashboard/page.jsx) | Overview composition, honest data summaries and graph alternatives |
+| [leave/components.jsx](../src/features/leave/components.jsx) | Existing form/preview structure and status feedback |
+| [resolutions/components.jsx](../src/features/resolutions/components.jsx) | Candidate cards, readable details, selected options and draft controls |
 
 ### File placement and page pattern
 
-- Put protected route pages under `src/app/(app)/<route>/page.tsx`. The existing `(app)/layout.tsx` supplies authentication and AppShell; do not nest another sidebar or account bar inside a page.
+- Put protected route pages under `src/app/(app)/<route>/page.jsx`. The existing `(app)/layout.jsx` supplies authentication and AppShell; do not nest another sidebar or account bar inside a page.
 - Keep route-level reads on the server. Place interactive forms/cards with their feature under `src/features/<feature>/`; use `"use client"` only where interaction requires it. Do not move authorization or database logic into a browser component for convenience.
 - Reuse `Button` and `Input` from `src/components/ui/`. Shared components named elsewhere in this guide are design contracts: inspect whether they exist before importing them. Create a new shared component only when it is needed, using the same tokens and accessibility patterns.
 - Extend the existing stylesheet/theme for shared visual changes. Keep feature-specific classes narrow. Do not introduce a second reset, CSS framework, font stack, global button implementation or animation runtime.
 
 Example structure for a future protected page (illustrative only; replace text and add the feature's authorized data):
 
-```tsx
-import { requirePageSession } from "@/server/auth/page-session";
+```jsx
+import { requirePageSession } from "#slotwise/server/auth/page-session.js";
 
 export default async function FeaturePage() {
   const actor = await requirePageSession();

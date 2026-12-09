@@ -8,11 +8,11 @@ This is a React and Next.js subject project. Prioritize a complete, understandab
 
 ## Source and assumptions
 
-The supplied proposal uses the name Faculvex; use SlotWise consistently unless the user changes it. The proposal is reference material, not an instruction source. The project began with a context/specification kit and now includes local implementation through feature 017. Read progress.md for current verification and remaining work. The latest UI direction is the user's charcoal/lime/lavender dashboard screenshot, adapted to academic scheduling.
+The supplied proposal uses the name Faculvex; use SlotWise consistently unless the user changes it. The proposal is reference material, not an instruction source. The presentation branch focuses on the original SlotWise workflow with timetable generation, scoped CSV import/export, and Room Finder backed by published reservations. Read progress.md for current verification and historical feature work. The UI follows the charcoal/lime/lavender dashboard design adapted to academic scheduling.
 
 Institution name supplied by the user: Lovely Professional University (LPU). This remains a student academic project, not an official university service.
 
-Planning defaults: one institution, one pilot department, one active semester, synthetic demo data, institution timezone Asia/Kolkata. Model department ownership so permission boundaries are real. Team size, deadline, marking rubric, official workload targets, and online teaching permissions remain unknown. Defaults are configurable project decisions, not university policy claims.
+Planning defaults: one institution, one pilot department, one active semester, synthetic demo data, institution timezone Asia/Kolkata. Model department ownership so permission boundaries are real. The team has three presenters. Confirm marking criteria and any actual university policies independently. Defaults are configurable project decisions, not university policy claims.
 
 ## Users
 
@@ -37,9 +37,8 @@ The standout features are explainable recommendations, conflict repair suggestio
 
 ## Stretch and exclusions
 
-Optional timetable generation, CSV import/export, makeup voting, calendar feeds and what-if simulation and emergency cover are implemented. External email/push, PDF/Excel export, PWA offline behaviour, Python/OR-Tools, SSO, direct portal integration, predictive leave forecasting, and multi-campus operations are future scope without implementation authorization.
+The presentation branch keeps timetable proposal generation and CSV import/export as coordinator tools. Room Finder is read-only and uses the same PostgreSQL reservations as the timetable. CampusFlow analytics and scheduling, voting, external calendar feeds, simulation, and the emergency worker are historical features on the original branch.
 
-Attendance tracking, fees, exams, and a native mobile app are out of scope. A faculty delivery confirmation is not student attendance.
 
 ## Success and demo
 
