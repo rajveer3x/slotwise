@@ -200,10 +200,17 @@ async function publication(tx, draftId, departmentId) {
     where: { departmentId, entry: { timetableVersion: { semesterId: draft.semesterId } } },
     include: occurrenceInclude,
   });
-  if (existing.some((o) => o.localDate >= draft.effectiveFrom && (o.resolved || o.leaveRequestId)))
+  let latestProtectedDate;
+  for (const occurrence of existing) {
+    if (occurrence.localDate >= draft.effectiveFrom && (occurrence.resolved || occurrence.leaveRequestId)) {
+      if (!latestProtectedDate || occurrence.localDate > latestProtectedDate)
+        latestProtectedDate = occurrence.localDate;
+    }
+  }
+  if (latestProtectedDate)
     throw new ScheduleError(
       "CONFLICT",
-      "Future classes are affected by approved leave or published resolutions. Review recovery before changing this template.",
+      `Classes through ${latestProtectedDate} are affected by approved leave or published resolutions. Choose a later effective date, save the draft, and preview again.`,
     );
   const cancel = existing.filter(
     (o) =>

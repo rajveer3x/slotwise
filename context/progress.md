@@ -1,6 +1,12 @@
 # SlotWise progress
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
+
+## Timetable publication feedback — 2026-12-10
+
+- Reproduced the hosted Draft 6 issue. The server rejected the stale draft, and the original interface displayed the response above the weekly grid, outside the preview button's viewport.
+- [The timetable editor](../src/features/timetable/components.jsx) now shows publication progress, results, and conflict details beside the controls. When the saved draft predates the current schedule, the editor asks the coordinator to save against the current revision before previewing.
+- [The publication service](../src/server/services/timetable.js) identifies the latest date protected by approved leave or a prior resolution so the coordinator can choose a later effective date. The existing authorization and publication rules still apply. [Browser regression](../tests/e2e/timetable.spec.js) checks that preview feedback is visible and that saving a stale draft enables a valid preview without committing any classes.
 
 ## Make-up polls and personal calendar feeds — 2026-12-09
 

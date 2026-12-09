@@ -5,15 +5,29 @@ import { Button } from "#slotwise/components/ui/button.jsx";
 import { Input } from "#slotwise/components/ui/input.jsx";
 import { addDays, days, clockTime, completeness } from "#slotwise/domain/scheduling/timetable.js";
 import { timetableAction } from "./actions.js";
-function Feedback({ result }) {
+function Feedback({ result, pendingMessage, statusRef }) {
   return (
     <div
+      ref={statusRef}
       role="status"
       aria-live="polite"
-      className={`my-4 break-words ${result?.ok ? "text-success" : "text-danger"}`}
+      className={`my-4 break-words ${pendingMessage ? "text-text-secondary" : result?.ok ? "text-success" : "text-danger"}`}
     >
-      {result?.message}
+      {pendingMessage || result?.message}
     </div>
+  );
+}
+function ConflictList({ conflicts }) {
+  if (!conflicts?.length) return null;
+  return (
+    <section aria-label="Conflict explanations" className="rounded-control border border-danger bg-danger-tint p-4">
+      <h3 className="font-semibold text-danger">Conflict details</h3>
+      <ul className="list-disc pl-5">
+        {conflicts.map((conflict, index) => (
+          <li key={index}>{conflict.message}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 function useCommand() {
@@ -111,8 +125,16 @@ export function DraftEditor({ draft, data, semester, today, view, resource }) {
     [preview, setPreview] = useState(null),
     [candidate, setCandidate] = useState(null);
   const stale = draft.version !== version || semester.scheduleRevision !== revision;
+  const draftNeedsSave = draft.baseScheduleRevision !== revision;
+  const [publicationOperation, setPublicationOperation] = useState(null);
+  const publicationStatus = useRef(null);
+  useEffect(() => {
+    if (publicationOperation && result && !pending)
+      publicationStatus.current?.scrollIntoView({ block: "nearest" });
+  }, [publicationOperation, result, pending]);
   const warnings = completeness(entries, data, semester.id);
-  function command(operation, next = entries) {
+  function command(operation, next = entries, fromPublicationPanel = false) {
+    setPublicationOperation(fromPublicationPanel ? operation : null);
     setPreview(null);
     run(
       {
@@ -213,7 +235,7 @@ export function DraftEditor({ draft, data, semester, today, view, resource }) {
           Place every allocation’s weekly periods before publishing. Labs require at least two consecutive
           slots. Drag a class to a teaching slot, or use the Move class form.
         </p>
-        {(stale || result?.code === "STALE_VERSION") && (
+        {(stale || (!publicationOperation && result?.code === "STALE_VERSION")) && (
           <div className="mt-4 rounded-control border border-warning p-3">
             <p>
               Newer data is available. Your input is retained. Refresh to load current data, then review and
@@ -224,21 +246,9 @@ export function DraftEditor({ draft, data, semester, today, view, resource }) {
             </Button>
           </div>
         )}
-        <Feedback result={result} />
-        {!!result?.conflicts?.length && (
-          <section
-            aria-label="Conflict explanations"
-            className="rounded-control border border-danger bg-danger-tint p-4"
-          >
-            <h3 className="font-semibold text-danger">Conflict details</h3>
-            <ul className="list-disc pl-5">
-              {result.conflicts.map((c, i) => (
-                <li key={i}>{c.message}</li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {result?.code === "CONFLICT" && candidate && (
+        <Feedback result={publicationOperation ? null : result} />
+        {!publicationOperation && <ConflictList conflicts={result?.conflicts} />}
+        {!publicationOperation && result?.code === "CONFLICT" && candidate && (
           <section aria-label="Alternative placements" className="mt-4">
             <h3 className="font-semibold">Valid alternatives</h3>
             <p>
@@ -388,18 +398,40 @@ export function DraftEditor({ draft, data, semester, today, view, resource }) {
               }}
             />
           </label>
-          <Button variant="secondary" disabled={pending || stale} onClick={() => command("save")}>
-            {pending ? "Working…" : "Save draft"}
+          <Button
+            variant="secondary"
+            disabled={pending || stale}
+            onClick={() => command("save", entries, true)}
+          >
+            {pending && publicationOperation === "save" ? "Saving…" : "Save draft"}
           </Button>
           <Button
-            disabled={pending || stale || effectiveFrom !== savedDate}
-            onClick={() => command("preview")}
+            disabled={pending || stale || draftNeedsSave || effectiveFrom !== savedDate}
+            onClick={() => command("preview", entries, true)}
           >
-            Preview publication
+            {pending && publicationOperation === "preview" ? "Checking preview…" : "Preview publication"}
           </Button>
         </div>
-        {effectiveFrom !== savedDate && (
+        {draftNeedsSave && (
+          <p className="mt-2 text-warning">The schedule changed since this draft was saved. Save draft before previewing.</p>
+        )}
+        {effectiveFrom !== savedDate && !draftNeedsSave && (
           <p className="mt-2">Save the changed effective date before previewing.</p>
+        )}
+        <Feedback
+          statusRef={publicationStatus}
+          result={publicationOperation ? result : null}
+          pendingMessage={pending && publicationOperation === "preview" ? "Checking publication preview…" : null}
+        />
+        {publicationOperation && !pending && (
+          <>
+            <ConflictList conflicts={result?.conflicts} />
+            {result?.code === "STALE_VERSION" && (
+              <Button variant="secondary" onClick={() => window.location.reload()}>
+                Refresh draft
+              </Button>
+            )}
+          </>
         )}
         {preview && (
           <section aria-label="Publication preview" className="mt-6">
@@ -422,7 +454,7 @@ export function DraftEditor({ draft, data, semester, today, view, resource }) {
                 </li>
               ))}
             </ol>
-            <Button className="mt-4" disabled={pending || stale} onClick={() => command("publish")}>
+            <Button className="mt-4" disabled={pending || stale} onClick={() => command("publish", entries, true)}>
               {pending ? "Publishing…" : `Publish ${preview.count} classes`}
             </Button>
           </section>

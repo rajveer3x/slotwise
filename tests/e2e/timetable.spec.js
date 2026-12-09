@@ -69,8 +69,12 @@ test("manual placement rejects overlap, applies a suggested repair, previews and
 }, testInfo) => {
   await login(page);
   await create(page);
-  await page.getByRole("button", { name: "Preview publication", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Conflict explanations" })).toContainText(
+  const publicationPanel = page.getByRole("region", { name: "Preview and publish" });
+  await publicationPanel.getByRole("button", { name: "Preview publication", exact: true }).click();
+  const previewStatus = publicationPanel.getByRole("status");
+  await expect(previewStatus).toContainText("Publication is blocked");
+  await expect(previewStatus).toBeInViewport();
+  await expect(publicationPanel.getByRole("region", { name: "Conflict explanations" })).toContainText(
     "Place classes before publishing",
   );
   await place(page, 0);
@@ -119,6 +123,28 @@ test("manual placement rejects overlap, applies a suggested repair, previews and
   await expect(page.getByText(/No published classes match/)).toBeVisible();
   await expect(page.getByText(/CS101/)).toHaveCount(0);
 });
+test("an older draft explains why preview is disabled and can be saved against the new revision", async ({
+  page,
+}) => {
+  const draft = await storedDraft();
+  await db.semester.update({ where: { id: f.semester.id }, data: { scheduleRevision: { increment: 1 } } });
+  await login(page);
+  await page.goto(`/timetable?draft=${draft.id}`);
+  const panel = page.getByRole("region", { name: "Preview and publish" });
+  const previewButton = panel.getByRole("button", { name: "Preview publication" });
+  await expect(previewButton).toBeDisabled();
+  await expect(panel.getByText("The schedule changed since this draft was saved.", { exact: false }))
+    .toBeVisible();
+  await panel.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Draft saved.");
+  await expect(previewButton).toBeEnabled();
+  await previewButton.click();
+  await expect(panel.getByRole("region", { name: "Publication preview" })).toContainText(
+    "Review 6 dated classes",
+  );
+  expect(await db.classOccurrence.count({ where: { departmentId: f.departmentId } })).toBe(0);
+});
+
 test("Room Finder reflects published bookings, filters in Chrome and opens a dated room detail", async ({
   page,
 }) => {
